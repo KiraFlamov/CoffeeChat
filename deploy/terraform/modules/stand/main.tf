@@ -104,11 +104,7 @@ resource "yandex_container_repository_lifecycle_policy" "server" {
 resource "yandex_container_registry_iam_binding" "puller" {
   registry_id = yandex_container_registry.this.id
   role        = "container-registry.images.puller"
-  members = [
-    "serviceAccount:${yandex_iam_service_account.app.id}",
-    # Рубильник запускается из того же образа.
-    "serviceAccount:${yandex_iam_service_account.killswitch.id}",
-  ]
+  members     = ["serviceAccount:${yandex_iam_service_account.app.id}"]
 }
 
 # --- Сервер ---------------------------------------------------------------
@@ -199,7 +195,18 @@ resource "yandex_serverless_container" "killswitch" {
     }
   }
 
-  depends_on = [yandex_container_registry_iam_binding.puller]
+  depends_on = [yandex_resourcemanager_folder_iam_member.killswitch_puller]
+}
+
+# Рубильник запускается из того же образа, значит ему нужно чтение реестра.
+# Роль на каталог, а не на реестр: у реестра в провайдере 0.248.0 есть только
+# authoritative binding, и он падает с ошибкой провайдера («Value Conversion Error»),
+# если в списке участников аккаунт, который создаётся в том же apply (CI 26.11.2026).
+# В каталоге стенда один реестр, так что права те же.
+resource "yandex_resourcemanager_folder_iam_member" "killswitch_puller" {
+  folder_id = local.folder_id
+  role      = "container-registry.images.puller"
+  member    = "serviceAccount:${yandex_iam_service_account.killswitch.id}"
 }
 
 # Удалять можно только шлюз своего стенда.
