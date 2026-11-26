@@ -24,6 +24,16 @@ output "gateway_enabled" {
   value       = var.gateway_enabled
 }
 
+output "gateway_id" {
+  description = "ID шлюза. Деплой сверяет его с облаком: шлюз мог удалить рубильник (ADR-005)."
+  value       = local.deploy_gateway ? yandex_api_gateway.this[0].id : ""
+}
+
+output "killswitch_enabled" {
+  description = "Включён ли рубильник по бюджету."
+  value       = local.deploy_killswitch
+}
+
 output "web_url" {
   description = "Адрес фронтенда."
   value       = local.web_origin

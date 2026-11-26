@@ -24,7 +24,9 @@ locals {
   deploy_app = var.image_tag != ""
   # Шлюз — единственный вход снаружи. Без него контейнер и база на месте, но недоступны.
   deploy_gateway = local.deploy_app && var.gateway_enabled
-  image_repo     = "cr.yandex/${yandex_container_registry.this.id}/${local.name}"
+  # Рубильник по бюджету (ADR-005) нужен, только пока есть шлюз, который можно удалить.
+  deploy_killswitch = local.deploy_gateway && var.billing_account_id != "" && var.budget_id != ""
+  image_repo        = "cr.yandex/${yandex_container_registry.this.id}/${local.name}"
 }
 
 # --- Сервисные аккаунты ---------------------------------------------------
@@ -42,6 +44,13 @@ resource "yandex_iam_service_account" "app" {
 resource "yandex_iam_service_account" "gateway" {
   name        = "sa-gateway-${var.folder_name}"
   description = "API Gateway coffeechat: вызов контейнера"
+}
+
+# Рубильник: от его имени триггер бюджета вызывает контейнер-рубильник, а тот удаляет шлюз.
+# Права — только на свой контейнер и свой шлюз.
+resource "yandex_iam_service_account" "killswitch" {
+  name        = "sa-killswitch-${var.folder_name}"
+  description = "Рубильник coffeechat: удаляет шлюз при исчерпании бюджета (ADR-005)"
 }
 
 # --- База -----------------------------------------------------------------
@@ -95,7 +104,11 @@ resource "yandex_container_repository_lifecycle_policy" "server" {
 resource "yandex_container_registry_iam_binding" "puller" {
   registry_id = yandex_container_registry.this.id
   role        = "container-registry.images.puller"
-  members     = ["serviceAccount:${yandex_iam_service_account.app.id}"]
+  members = [
+    "serviceAccount:${yandex_iam_service_account.app.id}",
+    # Рубильник запускается из того же образа.
+    "serviceAccount:${yandex_iam_service_account.killswitch.id}",
+  ]
 }
 
 # --- Сервер ---------------------------------------------------------------
@@ -158,6 +171,84 @@ resource "yandex_api_gateway" "this" {
   })
 
   depends_on = [yandex_serverless_container_iam_member.gateway_invoker]
+}
+
+# --- Рубильник по бюджету (ADR-005) ---------------------------------------
+
+# Тот же образ, что у сервера: с переменной KILLSWITCH_GATEWAY_ID бинарник работает
+# рубильником. Снаружи контейнер недоступен: вызвать его может только триггер.
+resource "yandex_serverless_container" "killswitch" {
+  count = local.deploy_killswitch ? 1 : 0
+
+  name               = "${local.name}-killswitch"
+  memory             = 128
+  cores              = 1
+  core_fraction      = 100
+  execution_timeout  = "30s"
+  concurrency        = 1
+  service_account_id = yandex_iam_service_account.killswitch.id
+
+  runtime {
+    type = "http"
+  }
+
+  image {
+    url = "${local.image_repo}:${var.image_tag}"
+    environment = {
+      KILLSWITCH_GATEWAY_ID = yandex_api_gateway.this[0].id
+    }
+  }
+
+  depends_on = [yandex_container_registry_iam_binding.puller]
+}
+
+# Удалять можно только шлюз своего стенда.
+resource "yandex_api_gateway_iam_member" "killswitch" {
+  count = local.deploy_killswitch ? 1 : 0
+
+  api_gateway_id = yandex_api_gateway.this[0].id
+  role           = "api-gateway.editor"
+  member         = "serviceAccount:${yandex_iam_service_account.killswitch.id}"
+}
+
+resource "yandex_serverless_container_iam_member" "killswitch_invoker" {
+  count = local.deploy_killswitch ? 1 : 0
+
+  container_id = yandex_serverless_container.killswitch[0].id
+  role         = "serverless-containers.containerInvoker"
+  member       = "serviceAccount:${yandex_iam_service_account.killswitch.id}"
+}
+
+# Триггер срабатывает на каждом пороге бюджета; шлюз удаляется, только когда
+# расход дошёл до суммы бюджета (решает сам рубильник, killswitch.ShouldTrip).
+resource "yandex_serverless_triggers" "budget" {
+  count = local.deploy_killswitch ? 1 : 0
+
+  name        = "${local.name}-budget-killswitch"
+  description = "Исчерпан бюджет — удалить шлюз стенда (ADR-005)"
+
+  source = {
+    billing_budget = {
+      billing_account_id = var.billing_account_id
+      budget_id          = var.budget_id
+    }
+  }
+
+  action = [{
+    invoke_container = {
+      container_id       = yandex_serverless_container.killswitch[0].id
+      service_account_id = yandex_iam_service_account.killswitch.id
+    }
+    retry_policy = {
+      retry_attempts = 5
+      interval       = "30s"
+    }
+  }]
+
+  depends_on = [
+    yandex_serverless_container_iam_member.killswitch_invoker,
+    yandex_api_gateway_iam_member.killswitch,
+  ]
 }
 
 # --- Фронтенд -------------------------------------------------------------

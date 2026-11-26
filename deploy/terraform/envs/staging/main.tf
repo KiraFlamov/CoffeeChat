@@ -43,6 +43,18 @@ variable "gateway_enabled" {
   default     = true
 }
 
+# Рубильник по бюджету (ADR-005). ID не секретные: платёжный аккаунт — в консоли
+# биллинга, бюджет — там же, раздел «Бюджеты». Пусто — рубильника нет.
+variable "billing_account_id" {
+  type    = string
+  default = "dn2jtdny6d4ig3aqjwzd" # account-canyon-4639
+}
+
+variable "budget_id" {
+  type    = string
+  default = "dn2egu997m9m9hhq6egq" # бюджет 100 ₽ в месяц, пороги 50/80/100 %
+}
+
 module "stand" {
   source = "../../modules/stand"
 
@@ -50,6 +62,8 @@ module "stand" {
   web_bucket          = "coffeechat-staging"
   image_tag           = var.image_tag
   gateway_enabled     = var.gateway_enabled
+  billing_account_id  = var.billing_account_id
+  budget_id           = var.budget_id
   deletion_protection = false
 }
 
@@ -73,6 +87,14 @@ output "image_tag" {
 
 output "gateway_enabled" {
   value = module.stand.gateway_enabled
+}
+
+output "gateway_id" {
+  value = module.stand.gateway_id
+}
+
+output "killswitch_enabled" {
+  value = module.stand.killswitch_enabled
 }
 
 output "web_url" {

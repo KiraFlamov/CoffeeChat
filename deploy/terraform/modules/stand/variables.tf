@@ -31,3 +31,15 @@ variable "container_concurrency" {
   type        = number
   default     = 8
 }
+
+variable "billing_account_id" {
+  description = "Платёжный аккаунт, бюджет которого включает рубильник (ADR-005). Пусто — рубильника нет."
+  type        = string
+  default     = ""
+}
+
+variable "budget_id" {
+  description = "Бюджет, при исчерпании которого рубильник удаляет шлюз. Создаётся вручную в консоли биллинга."
+  type        = string
+  default     = ""
+}

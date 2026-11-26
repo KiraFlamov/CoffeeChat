@@ -6,6 +6,8 @@
 //	PORT     порт, на котором слушает сервер; задаёт платформа (по умолчанию 8080)
 //	YDB_DSN  строка подключения к базе, обязательна:
 //	         grpcs://ydb.serverless.yandexcloud.net:2135/<путь базы>
+//	KILLSWITCH_GATEWAY_ID  если задана, бинарник работает рубильником (ADR-005):
+//	         принимает события триггера бюджета и удаляет этот шлюз. База не нужна.
 //
 // В базу и в Send API сервер ходит от имени сервисного аккаунта контейнера:
 // IAM-токен выдаёт сервис метаданных, ключей в окружении нет.
@@ -29,6 +31,7 @@ import (
 	_ "golang.org/x/crypto/x509roots/fallback"
 
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/core"
+	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/killswitch"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/store/ydb"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/transport/yc"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/version"
@@ -60,6 +63,12 @@ func run(ctx context.Context) error {
 	if port == "" {
 		port = defaultPort
 	}
+	// Тот же образ запускается вторым контейнером — рубильником: один образ,
+	// одна сборка и одна отправка в реестр на деплой.
+	if gatewayID := os.Getenv("KILLSWITCH_GATEWAY_ID"); gatewayID != "" {
+		slog.Info("killswitch started", "port", port, "gateway_id", gatewayID, "version", version.String())
+		return serve(ctx, port, killswitch.Handler(killswitch.New(gatewayID)))
+	}
 	dsn := os.Getenv("YDB_DSN")
 	if dsn == "" {
 		return errors.New("YDB_DSN is not set")
@@ -79,19 +88,23 @@ func run(ctx context.Context) error {
 	}()
 
 	system := core.NewSystem(store, yc.New(), version.String(), time.Now)
+	slog.Info("server started", "port", port, "version", version.String())
+	return serve(ctx, port, newHandler(system))
+}
 
+// serve слушает порт и обслуживает запросы до отмены ctx, затем мягко останавливается.
+func serve(ctx context.Context, port string, handler http.Handler) error {
 	var lc net.ListenConfig
 	listener, err := lc.Listen(ctx, "tcp", ":"+port)
 	if err != nil {
 		return fmt.Errorf("listen on port %s: %w", port, err)
 	}
 	srv := &http.Server{
-		Handler:           newHandler(system),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(listener) }()
-	slog.Info("server started", "port", port, "version", version.String())
 
 	select {
 	case err := <-serveErr:

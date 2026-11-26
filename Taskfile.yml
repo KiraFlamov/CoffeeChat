@@ -191,6 +191,7 @@ tasks:
     cmds:
       - task: tf
         vars: { ARGS: 'init -input=false' }
+      - task: deploy:guard
       # Первый проход — с тегом образа, который уже развёрнут (при первом деплое тега нет:
       # создаётся всё, кроме контейнера и шлюза). Так появляются реестр и база,
       # а работающий контейнер не меняется.
@@ -215,6 +216,30 @@ tasks:
             -var "gateway_enabled=$(v=$(terraform output -raw gateway_enabled 2>/dev/null || true); echo "${v:-true}")"
       - task: deploy:outputs
       - task: deploy:publish
+
+  deploy:guard:
+    desc: Остановить деплой, если шлюз стенда удалил рубильник по бюджету (ADR-005)
+    internal: true
+    requires:
+      vars: [ENV]
+    dir: deploy/terraform/envs/{{.ENV}}
+    dotenv: ['{{.ROOT_DIR}}/.secrets/{{.ENV}}.env']
+    cmds:
+      # В state шлюз есть, а в облаке его нет — значит, его удалил рубильник (или человек).
+      # Деплой иначе молча создал бы шлюз заново и отменил рубильник.
+      - |
+        gw=$(terraform output -raw gateway_id 2>/dev/null || true)
+        if [ -z "$gw" ]; then exit 0; fi
+        if out=$(yc serverless api-gateway get --id "$gw" 2>&1); then exit 0; fi
+        # case, а не grep: на Windows grep может не быть.
+        case "$out" in
+          *NotFound* | *"not found"*)
+            echo "Шлюз стенда {{.ENV}} ($gw) удалён — скорее всего, сработал рубильник по бюджету (ADR-005)."
+            echo "Деплой остановлен, чтобы не включить стенд обратно. Разберись с расходами, затем: task start ENV={{.ENV}}"
+            ;;
+          *) echo "Не удалось проверить шлюз $gw: $out" ;;
+        esac
+        exit 1
 
   deploy:publish:
     desc: Выложить фронтенд и проверить стенд — если шлюз включён
