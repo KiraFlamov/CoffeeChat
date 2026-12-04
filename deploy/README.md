@@ -164,13 +164,14 @@ task start ENV=staging    # вернуть шлюз
 
 | Событие | Workflow | Что делает |
 | --- | --- | --- |
-| pull request в `main` | `checks` | gitleaks, `task lint`, `buf breaking`, тесты с покрытием (Go с `-race`, TS), контрактные тесты на `local-ydb`, сборка фронтенда (размер бандла) и образа, `task audit` (не блокирует) |
-| push в `main` | `staging` | проверка ветки, те же проверки без сборки и audit, `task deploy ENV=staging`, хэш сборки фронтенда, push `main` на GitHub |
+| pull request в `main` | `checks` | gitleaks, `task lint`, `buf breaking`, тесты с покрытием (Go с `-race`, TS), контрактные тесты на `local-ydb`, совместимость npm-сборки ts-mls с OpenMLS, сборка фронтенда (размер бандла) и образа, `task audit` (не блокирует) |
+| push в `main` | `staging` | проверка ветки, gitleaks, линтеры, buf и тесты, `task deploy ENV=staging`, хэш сборки фронтенда, push `main` на GitHub |
 | тег `v*` | `prod` | проверка «коммит тега есть в `main`», `task deploy ENV=prod`, хэш сборки, push тега на GitHub |
 
 - Вход в облако — через **сервисные подключения** SourceCraft: CI получает IAM-токен `sa-deploy-<стенд>` на время запуска. Ключей сервисных аккаунтов в секретах нет.
 - `Taskfile.yml` берёт токен из `YC_IAM_TOKEN`, если переменная задана (CI), иначе из `yc iam create-token` (ПК).
 - Инструменты ставит `deploy/ci/setup.sh`: версии и контрольные суммы зафиксированы в нём. Кэша между запусками нет.
+- Для проверки MLS локально на Linux установи зависимости проекта, `protoc` и Rust 1.92.0 через rustup, затем запусти `bash deploy/ci/mls-interop.sh`. Go и pnpm нужны тех же версий, что на воркере CI.
 - Встроенного зеркала из SourceCraft в GitHub нет (есть только синхронизация в обратную сторону), поэтому зеркало — `git push` с токеном GitHub (`deploy/ci/mirror.sh`).
 - Триггеры срабатывают, только когда `.sourcecraft/ci.yaml` уже лежит в `main`. Поэтому первый pull request с этим файлом проверки не запустит, а его слияние сразу выкатит `staging`.
 

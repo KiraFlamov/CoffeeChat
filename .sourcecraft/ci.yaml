@@ -115,6 +115,17 @@ workflows:
             uses: ci-test
           - name: test-store
             uses: ci-test-store
+          - name: mls-interop
+            script:
+              - |
+                if ! command -v protoc >/dev/null; then
+                  apt_prefix=""
+                  if [ "$(id -u)" -ne 0 ]; then apt_prefix="sudo"; fi
+                  $apt_prefix apt-get update -qq
+                  $apt_prefix apt-get install -y -qq protobuf-compiler
+                fi
+              - curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.92.0
+              - PATH="$HOME/.cargo/bin:$PATH" bash deploy/ci/mls-interop.sh
           - name: build
             uses: ci-build
           # Уязвимости в зависимостях: на этапе 0 сборку не блокируют.

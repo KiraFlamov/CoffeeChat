@@ -12,5 +12,9 @@
   },
   "dependencies": {
     "comlink": "4.4.2"
+  },
+  "devDependencies": {
+    "@noble/hashes": "2.4.0",
+    "ts-mls": "2.0.0"
   }
 }
