@@ -9,6 +9,7 @@ package coffeechatv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -24,11 +25,10 @@ const (
 // Кадр от клиента к серверу. Один двоичный кадр WebSocket = один ClientFrame.
 type ClientFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Номера 2–14 оставлены под кадры следующих этапов.
-	//
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*ClientFrame_Echo
+	//	*ClientFrame_Authenticate
 	Payload       isClientFrame_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -80,6 +80,15 @@ func (x *ClientFrame) GetEcho() *Echo {
 	return nil
 }
 
+func (x *ClientFrame) GetAuthenticate() *Authenticate {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientFrame_Authenticate); ok {
+			return x.Authenticate
+		}
+	}
+	return nil
+}
+
 type isClientFrame_Payload interface {
 	isClientFrame_Payload()
 }
@@ -88,7 +97,13 @@ type ClientFrame_Echo struct {
 	Echo *Echo `protobuf:"bytes,1,opt,name=echo,proto3,oneof"`
 }
 
+type ClientFrame_Authenticate struct {
+	Authenticate *Authenticate `protobuf:"bytes,2,opt,name=authenticate,proto3,oneof"`
+}
+
 func (*ClientFrame_Echo) isClientFrame_Payload() {}
+
+func (*ClientFrame_Authenticate) isClientFrame_Payload() {}
 
 // Кадр от сервера к клиенту.
 type ServerFrame struct {
@@ -96,6 +111,7 @@ type ServerFrame struct {
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*ServerFrame_Echo
+	//	*ServerFrame_Authenticated
 	//	*ServerFrame_Error
 	Payload       isServerFrame_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
@@ -148,6 +164,15 @@ func (x *ServerFrame) GetEcho() *Echo {
 	return nil
 }
 
+func (x *ServerFrame) GetAuthenticated() *Authenticated {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerFrame_Authenticated); ok {
+			return x.Authenticated
+		}
+	}
+	return nil
+}
+
 func (x *ServerFrame) GetError() *Error {
 	if x != nil {
 		if x, ok := x.Payload.(*ServerFrame_Error); ok {
@@ -165,13 +190,109 @@ type ServerFrame_Echo struct {
 	Echo *Echo `protobuf:"bytes,1,opt,name=echo,proto3,oneof"`
 }
 
+type ServerFrame_Authenticated struct {
+	Authenticated *Authenticated `protobuf:"bytes,2,opt,name=authenticated,proto3,oneof"`
+}
+
 type ServerFrame_Error struct {
 	Error *Error `protobuf:"bytes,15,opt,name=error,proto3,oneof"`
 }
 
 func (*ServerFrame_Echo) isServerFrame_Payload() {}
 
+func (*ServerFrame_Authenticated) isServerFrame_Payload() {}
+
 func (*ServerFrame_Error) isServerFrame_Payload() {}
+
+// Первый двоичный кадр на /ws/chat.
+type Authenticate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ticket        []byte                 `protobuf:"bytes,1,opt,name=ticket,proto3" json:"ticket,omitempty"` // Одноразовый билет из IssueWebSocketTicket, 32 байта.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Authenticate) Reset() {
+	*x = Authenticate{}
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Authenticate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Authenticate) ProtoMessage() {}
+
+func (x *Authenticate) ProtoReflect() protoreflect.Message {
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Authenticate.ProtoReflect.Descriptor instead.
+func (*Authenticate) Descriptor() ([]byte, []int) {
+	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Authenticate) GetTicket() []byte {
+	if x != nil {
+		return x.Ticket
+	}
+	return nil
+}
+
+// Подтверждение привязки соединения к HTTP-сессии устройства.
+type Authenticated struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // Срок действия связанной сессии.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Authenticated) Reset() {
+	*x = Authenticated{}
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Authenticated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Authenticated) ProtoMessage() {}
+
+func (x *Authenticated) ProtoReflect() protoreflect.Message {
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Authenticated.ProtoReflect.Descriptor instead.
+func (*Authenticated) Descriptor() ([]byte, []int) {
+	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Authenticated) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
 
 // Проверочный кадр: сервер возвращает его клиенту без изменений.
 type Echo struct {
@@ -187,7 +308,7 @@ type Echo struct {
 
 func (x *Echo) Reset() {
 	*x = Echo{}
-	mi := &file_coffeechat_v1_ws_proto_msgTypes[2]
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -199,7 +320,7 @@ func (x *Echo) String() string {
 func (*Echo) ProtoMessage() {}
 
 func (x *Echo) ProtoReflect() protoreflect.Message {
-	mi := &file_coffeechat_v1_ws_proto_msgTypes[2]
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -212,7 +333,7 @@ func (x *Echo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Echo.ProtoReflect.Descriptor instead.
 func (*Echo) Descriptor() ([]byte, []int) {
-	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{2}
+	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Echo) GetNonce() []byte {
@@ -242,7 +363,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_coffeechat_v1_ws_proto_msgTypes[3]
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +375,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_coffeechat_v1_ws_proto_msgTypes[3]
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,7 +388,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{3}
+	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Error) GetCode() string {
@@ -288,14 +409,21 @@ var File_coffeechat_v1_ws_proto protoreflect.FileDescriptor
 
 const file_coffeechat_v1_ws_proto_rawDesc = "" +
 	"\n" +
-	"\x16coffeechat/v1/ws.proto\x12\rcoffeechat.v1\"C\n" +
+	"\x16coffeechat/v1/ws.proto\x12\rcoffeechat.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x01\n" +
 	"\vClientFrame\x12)\n" +
-	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echoB\t\n" +
-	"\apayload\"q\n" +
+	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12A\n" +
+	"\fauthenticate\x18\x02 \x01(\v2\x1b.coffeechat.v1.AuthenticateH\x00R\fauthenticateB\t\n" +
+	"\apayload\"\xb7\x01\n" +
 	"\vServerFrame\x12)\n" +
-	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12,\n" +
+	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12D\n" +
+	"\rauthenticated\x18\x02 \x01(\v2\x1c.coffeechat.v1.AuthenticatedH\x00R\rauthenticated\x12,\n" +
 	"\x05error\x18\x0f \x01(\v2\x14.coffeechat.v1.ErrorH\x00R\x05errorB\t\n" +
-	"\apayload\">\n" +
+	"\apayload\"&\n" +
+	"\fAuthenticate\x12\x16\n" +
+	"\x06ticket\x18\x01 \x01(\fR\x06ticket\"J\n" +
+	"\rAuthenticated\x129\n" +
+	"\n" +
+	"expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\">\n" +
 	"\x04Echo\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\fR\x05nonce\x12 \n" +
 	"\fvia_send_api\x18\x02 \x01(\bR\n" +
@@ -317,22 +445,28 @@ func file_coffeechat_v1_ws_proto_rawDescGZIP() []byte {
 	return file_coffeechat_v1_ws_proto_rawDescData
 }
 
-var file_coffeechat_v1_ws_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_coffeechat_v1_ws_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_coffeechat_v1_ws_proto_goTypes = []any{
-	(*ClientFrame)(nil), // 0: coffeechat.v1.ClientFrame
-	(*ServerFrame)(nil), // 1: coffeechat.v1.ServerFrame
-	(*Echo)(nil),        // 2: coffeechat.v1.Echo
-	(*Error)(nil),       // 3: coffeechat.v1.Error
+	(*ClientFrame)(nil),           // 0: coffeechat.v1.ClientFrame
+	(*ServerFrame)(nil),           // 1: coffeechat.v1.ServerFrame
+	(*Authenticate)(nil),          // 2: coffeechat.v1.Authenticate
+	(*Authenticated)(nil),         // 3: coffeechat.v1.Authenticated
+	(*Echo)(nil),                  // 4: coffeechat.v1.Echo
+	(*Error)(nil),                 // 5: coffeechat.v1.Error
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_coffeechat_v1_ws_proto_depIdxs = []int32{
-	2, // 0: coffeechat.v1.ClientFrame.echo:type_name -> coffeechat.v1.Echo
-	2, // 1: coffeechat.v1.ServerFrame.echo:type_name -> coffeechat.v1.Echo
-	3, // 2: coffeechat.v1.ServerFrame.error:type_name -> coffeechat.v1.Error
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 0: coffeechat.v1.ClientFrame.echo:type_name -> coffeechat.v1.Echo
+	2, // 1: coffeechat.v1.ClientFrame.authenticate:type_name -> coffeechat.v1.Authenticate
+	4, // 2: coffeechat.v1.ServerFrame.echo:type_name -> coffeechat.v1.Echo
+	3, // 3: coffeechat.v1.ServerFrame.authenticated:type_name -> coffeechat.v1.Authenticated
+	5, // 4: coffeechat.v1.ServerFrame.error:type_name -> coffeechat.v1.Error
+	6, // 5: coffeechat.v1.Authenticated.expires_at:type_name -> google.protobuf.Timestamp
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_coffeechat_v1_ws_proto_init() }
@@ -342,9 +476,11 @@ func file_coffeechat_v1_ws_proto_init() {
 	}
 	file_coffeechat_v1_ws_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientFrame_Echo)(nil),
+		(*ClientFrame_Authenticate)(nil),
 	}
 	file_coffeechat_v1_ws_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerFrame_Echo)(nil),
+		(*ServerFrame_Authenticated)(nil),
 		(*ServerFrame_Error)(nil),
 	}
 	type x struct{}
@@ -353,7 +489,7 @@ func file_coffeechat_v1_ws_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_coffeechat_v1_ws_proto_rawDesc), len(file_coffeechat_v1_ws_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2,11 +2,13 @@ syntax = "proto3";
 
 package coffeechat.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // Кадр от клиента к серверу. Один двоичный кадр WebSocket = один ClientFrame.
 message ClientFrame {
-  // Номера 2–14 оставлены под кадры следующих этапов.
   oneof payload {
     Echo echo = 1;
+    Authenticate authenticate = 2;
   }
 }
 
@@ -14,8 +16,19 @@ message ClientFrame {
 message ServerFrame {
   oneof payload {
     Echo echo = 1;
+    Authenticated authenticated = 2;
     Error error = 15;
   }
+}
+
+// Первый двоичный кадр на /ws/chat.
+message Authenticate {
+  bytes ticket = 1; // Одноразовый билет из IssueWebSocketTicket, 32 байта.
+}
+
+// Подтверждение привязки соединения к HTTP-сессии устройства.
+message Authenticated {
+  google.protobuf.Timestamp expires_at = 1; // Срок действия связанной сессии.
 }
 
 // Проверочный кадр: сервер возвращает его клиенту без изменений.

@@ -133,9 +133,12 @@ resource "yandex_serverless_container" "server" {
 
   image {
     url = "${local.image_repo}:${var.image_tag}"
-    environment = {
+    environment = merge({
       YDB_DSN = yandex_ydb_database_serverless.this.ydb_full_endpoint
-    }
+      }, var.admin_public_key == "" ? {} : {
+      COFFEECHAT_ADMIN_PUBLIC_KEY = var.admin_public_key
+      COFFEECHAT_WEB_ORIGIN       = local.web_origin
+    })
   }
 
   # Права должны быть выданы до первого запуска контейнера.
@@ -164,6 +167,7 @@ resource "yandex_api_gateway" "this" {
     web_origin    = local.web_origin
     container_id  = yandex_serverless_container.server[0].id
     gateway_sa_id = yandex_iam_service_account.gateway.id
+    auth_enabled  = var.admin_public_key != ""
   })
 
   depends_on = [yandex_serverless_container_iam_member.gateway_invoker]

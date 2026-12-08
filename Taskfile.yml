@@ -369,7 +369,7 @@ tasks:
     cmds:
       - task: db:up
       - task: migrate
-      - go test -count=1 ./internal/store/...
+      - go test -count=1 ./internal/store/... ./cmd/server
 
   fmt:
     desc: Отформатировать код

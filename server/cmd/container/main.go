@@ -88,8 +88,16 @@ func run(ctx context.Context) error {
 	}()
 
 	system := core.NewSystem(store, yc.New(), version.String(), time.Now)
+	auth, err := core.ConfigureAuth(store, os.Getenv("COFFEECHAT_ADMIN_PUBLIC_KEY"), time.Now)
+	if err != nil {
+		return err
+	}
+	origin := os.Getenv("COFFEECHAT_WEB_ORIGIN")
+	if auth != nil && origin == "" {
+		return errors.New("COFFEECHAT_WEB_ORIGIN is not set")
+	}
 	slog.Info("server started", "port", port, "version", version.String())
-	return serve(ctx, port, newHandler(system))
+	return serve(ctx, port, withAuthRoutes(newHandler(system), auth, origin))
 }
 
 // serve слушает порт и обслуживает запросы до отмены ctx, затем мягко останавливается.
