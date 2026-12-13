@@ -58,7 +58,7 @@ variable "budget_id" {
 variable "admin_public_key" {
   description = "Открытый ключ админа для проверки авторизации на staging."
   type        = string
-  default     = ""
+  default     = "aEKiKSLiFeNVA3YqHTQLrqKrYt9hY3s_2c5u5GygzzY"
 }
 
 module "stand" {
