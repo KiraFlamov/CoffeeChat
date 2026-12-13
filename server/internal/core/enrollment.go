@@ -15,6 +15,14 @@ import (
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/port"
 )
 
+// DeviceFingerprint вычисляет отпечаток подписываемых администратором данных.
+func (a *Auth) DeviceFingerprint(binding *v1.DeviceBinding) ([sha256.Size]byte, error) {
+	if !validBinding(binding) {
+		return [sha256.Size]byte{}, ErrAuthInvalid
+	}
+	return sha256.Sum256(a.bindingBytes("coffeechat/device/v1", binding)), nil
+}
+
 // SignDevice signs a validated binding offline with the administrator key.
 func SignDevice(privateKey ed25519.PrivateKey, binding *v1.DeviceBinding) (*v1.ApprovedDevice, error) {
 	if len(privateKey) != ed25519.PrivateKeySize || !validBinding(binding) {

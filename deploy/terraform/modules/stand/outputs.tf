@@ -73,5 +73,6 @@ output "web_env" {
   value       = <<-EOT
     VITE_API_URL=${local.api_url}
     VITE_WS_URL=${local.ws_url}
+    VITE_ADMIN_PUBLIC_KEY=${var.admin_public_key}
   EOT
 }

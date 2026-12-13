@@ -1,8 +1,3 @@
-/**
- * Вся криптография клиента живёт в этом пакете.
- * На этапе 0 здесь только заглушка: она нужна, чтобы проверить Web Worker на хостинге
- * и подключить пакет к сборке, тестам и CI.
- */
 import { wrap, type Endpoint, type Remote } from 'comlink';
 import type { CryptoApi } from './api';
 
@@ -12,7 +7,7 @@ export type { CryptoApi } from './api';
 /** Запущенный воркер криптографии. */
 export interface CryptoWorker {
   /** Функции воркера; каждая возвращает Promise. */
-  readonly api: Remote<CryptoApi>;
+  readonly api: Remote<CryptoApi & typeof import('./auth').authApi>;
   /** Останавливает воркер. */
   terminate(): void;
 }
@@ -30,7 +25,9 @@ export function startCryptoWorker(): CryptoWorker {
     name: 'coffeechat-crypto',
   });
   return {
-    api: connectCrypto(worker),
+    api: wrap<CryptoApi & typeof import('./auth').authApi>(worker),
     terminate: () => worker.terminate(),
   };
 }
+
+export type { AuthView, AuthConfig } from './auth';
