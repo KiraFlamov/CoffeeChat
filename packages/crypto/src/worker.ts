@@ -5,4 +5,5 @@
 import { expose } from 'comlink';
 import { cryptoApi } from './api';
 
-expose(cryptoApi);
+import { authApi } from './auth';
+expose({ ...cryptoApi, ...authApi });

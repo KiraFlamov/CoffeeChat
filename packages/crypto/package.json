@@ -11,7 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "comlink": "4.4.2"
+    "@bufbuild/protobuf": "2.17.0",
+    "@coffeechat/proto": "workspace:*",
+    "@connectrpc/connect": "2.3.0",
+    "@connectrpc/connect-web": "2.3.0",
+    "comlink": "4.4.2",
+    "hash-wasm": "4.12.0"
   },
   "devDependencies": {
     "@noble/hashes": "2.4.0",

@@ -55,14 +55,42 @@ func issueInvite(ctx context.Context, dsn string, opts []sdk.Option, publicKey s
 	})
 }
 
-func signDevice(bindingPath, seedPath string, out io.Writer) error {
+func readBinding(bindingPath string) (*v1.DeviceBinding, error) {
 	bindingJSON, err := os.ReadFile(bindingPath) //nolint:gosec // явный путь из аргумента локальной CLI
 	if err != nil {
-		return fmt.Errorf("read binding: %w", err)
+		return nil, fmt.Errorf("read binding: %w", err)
 	}
 	var binding v1.DeviceBinding
 	if err := protojson.Unmarshal(bindingJSON, &binding); err != nil {
-		return fmt.Errorf("parse binding: %w", err)
+		return nil, fmt.Errorf("parse binding: %w", err)
+	}
+	return &binding, nil
+}
+
+func fingerprint(path, publicKey string, out io.Writer) error {
+	auth, err := core.ConfigureAuth(nil, publicKey, time.Now)
+	if err != nil {
+		return err
+	}
+	if auth == nil {
+		return errors.New("COFFEECHAT_ADMIN_PUBLIC_KEY is not set")
+	}
+	binding, err := readBinding(path)
+	if err != nil {
+		return err
+	}
+	digest, err := auth.DeviceFingerprint(binding)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, hex.EncodeToString(digest[:]))
+	return err
+}
+
+func signDevice(bindingPath, seedPath string, out io.Writer) error {
+	binding, err := readBinding(bindingPath)
+	if err != nil {
+		return err
 	}
 	seedText, err := os.ReadFile(seedPath) //nolint:gosec // явный путь из аргумента локальной CLI
 	if err != nil {
@@ -76,7 +104,7 @@ func signDevice(bindingPath, seedPath string, out io.Writer) error {
 	defer clear(seed)
 	privateKey := ed25519.NewKeyFromSeed(seed)
 	defer clear(privateKey)
-	device, err := core.SignDevice(privateKey, &binding)
+	device, err := core.SignDevice(privateKey, binding)
 	if err != nil {
 		return err
 	}

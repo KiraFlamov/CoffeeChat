@@ -2,6 +2,7 @@
 //
 //	admin migrate
 //	admin invite
+//	admin fingerprint <binding.json>
 //	admin sign-device <binding.json> <seed-file>
 //
 // Строка подключения берётся из переменной окружения YDB_DSN.
@@ -47,11 +48,14 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
+	if len(args) == 2 && args[0] == "fingerprint" {
+		return fingerprint(args[1], os.Getenv("COFFEECHAT_ADMIN_PUBLIC_KEY"), os.Stdout)
+	}
 	if len(args) == 3 && args[0] == "sign-device" {
 		return signDevice(args[1], args[2], os.Stdout)
 	}
 	if len(args) != 1 || (args[0] != "migrate" && args[0] != "invite") {
-		return errors.New("использование: admin migrate | admin invite | admin sign-device <binding.json> <seed-file>")
+		return errors.New("использование: admin migrate | admin invite | admin fingerprint <binding.json> | admin sign-device <binding.json> <seed-file>")
 	}
 	dsn := os.Getenv("YDB_DSN")
 	if dsn == "" {
