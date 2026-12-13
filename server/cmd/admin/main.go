@@ -1,6 +1,8 @@
-// Команда admin — служебные операции над стендом. Пока одна: применить миграции базы.
+// Команда admin применяет миграции, выпускает инвайты и подписывает привязки устройств.
 //
 //	admin migrate
+//	admin invite
+//	admin sign-device <binding.json> <seed-file>
 //
 // Строка подключения берётся из переменной окружения YDB_DSN.
 // Для базы в облаке нужна ещё YDB_ACCESS_TOKEN — IAM-токен (yc iam create-token);
@@ -45,8 +47,11 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) != 1 || args[0] != "migrate" {
-		return errors.New("использование: admin migrate")
+	if len(args) == 3 && args[0] == "sign-device" {
+		return signDevice(args[1], args[2], os.Stdout)
+	}
+	if len(args) != 1 || (args[0] != "migrate" && args[0] != "invite") {
+		return errors.New("использование: admin migrate | admin invite | admin sign-device <binding.json> <seed-file>")
 	}
 	dsn := os.Getenv("YDB_DSN")
 	if dsn == "" {
@@ -55,6 +60,9 @@ func run(ctx context.Context, args []string) error {
 	opts := cloudOptions(os.Getenv("YDB_ACCESS_TOKEN"))
 	if os.Getenv("YDB_DEBUG") != "" {
 		opts = append(opts, debugLog())
+	}
+	if args[0] == "invite" {
+		return issueInvite(ctx, dsn, opts, os.Getenv("COFFEECHAT_ADMIN_PUBLIC_KEY"), os.Stdout)
 	}
 	return migrate(ctx, dsn, opts)
 }

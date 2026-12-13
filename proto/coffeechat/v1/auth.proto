@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package coffeechat.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Регистрация по инвайту и сессия устройства. Секреты передаются по TLS.
+service AuthService {
+  // Создаёт заявку и выдаёт challenge для подтверждения владения ключом.
+  rpc BeginEnrollment(BeginEnrollmentRequest) returns (BeginEnrollmentResponse);
+  // Проверяет подпись устройства перед рассмотрением заявки админом.
+  rpc ProveEnrollment(ProveEnrollmentRequest) returns (ProveEnrollmentResponse);
+  // Активирует устройство по подписи админа и погашает инвайт.
+  rpc ApproveEnrollment(ApproveEnrollmentRequest) returns (ApproveEnrollmentResponse);
+  // Возвращает состояние заявки предъявителю секрета чтения.
+  rpc GetEnrollmentStatus(GetEnrollmentStatusRequest) returns (GetEnrollmentStatusResponse);
+  // Выдаёт одноразовый challenge для уже зарегистрированного устройства.
+  rpc BeginSession(BeginSessionRequest) returns (BeginSessionResponse);
+  // Погашает challenge после проверки подписи и выдаёт токен сессии.
+  rpc CompleteSession(CompleteSessionRequest) returns (CompleteSessionResponse);
+  // Отзывает сессию, указанную в заголовке Authorization.
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);
+  // Выдаёт одноразовый билет для /ws/chat по действующей HTTP-сессии.
+  rpc IssueWebSocketTicket(IssueWebSocketTicketRequest) returns (IssueWebSocketTicketResponse);
+}
+
+// Публичные данные, подписываемые админом в установленном порядке байтов.
+message DeviceBinding {
+  bytes invite_id = 1; // ID инвайта, 16 байт.
+  bytes enrollment_id = 2; // ID заявки, 16 байт.
+  bytes user_id = 3; // ID пользователя, 16 байт.
+  bytes device_id = 4; // ID устройства, 16 байт.
+  bytes login_key = 5; // Публичный ключ Ed25519 для входа, 32 байта.
+  bytes mls_key = 6; // Публичный ключ Ed25519 для MLS, 32 байта.
+}
+
+message ApprovedDevice {
+  DeviceBinding binding = 1; // Привязка, которую одобрил админ.
+  bytes admin_signature = 2; // Подпись Ed25519, 64 байта.
+}
+
+enum EnrollmentStatus {
+  ENROLLMENT_STATUS_UNSPECIFIED = 0;
+  ENROLLMENT_STATUS_AWAITING_PROOF = 1;
+  ENROLLMENT_STATUS_AWAITING_APPROVAL = 2;
+  ENROLLMENT_STATUS_APPROVED = 3;
+  ENROLLMENT_STATUS_EXPIRED = 4;
+}
+
+message BeginEnrollmentRequest {
+  bytes invite_token = 1; // Секрет инвайта, 32 байта.
+  bytes login_key = 2; // Публичный ключ Ed25519 для входа, 32 байта.
+  bytes mls_key = 3; // Публичный ключ Ed25519 для MLS, 32 байта.
+}
+
+message BeginEnrollmentResponse {
+  DeviceBinding binding = 1; // Присвоенные ID и ключи заявки.
+  bytes challenge = 2; // Случайные 32 байта для подписи устройства.
+  google.protobuf.Timestamp challenge_expires_at = 3; // Срок действия challenge.
+  bytes status_token = 4; // Секрет чтения заявки, 32 байта.
+}
+
+message ProveEnrollmentRequest {
+  bytes enrollment_id = 1; // ID заявки, 16 байт.
+  bytes login_signature = 2; // Подпись Ed25519 заявки и challenge, 64 байта.
+}
+
+message ProveEnrollmentResponse {
+  EnrollmentStatus status = 1; // Текущее состояние заявки после проверки.
+}
+
+message ApproveEnrollmentRequest {
+  ApprovedDevice device = 1; // Привязка с подписью админа.
+}
+
+message ApproveEnrollmentResponse {
+  ApprovedDevice device = 1; // Принятая привязка. При точном повторе та же.
+}
+
+message GetEnrollmentStatusRequest {
+  bytes enrollment_id = 1; // ID заявки, 16 байт.
+  bytes status_token = 2; // Секрет чтения заявки, 32 байта.
+}
+
+message GetEnrollmentStatusResponse {
+  EnrollmentStatus status = 1; // Текущее состояние заявки.
+  ApprovedDevice device = 2; // Присутствует после одобрения.
+}
+
+message BeginSessionRequest {
+  bytes device_id = 1; // ID устройства, 16 байт.
+}
+
+message BeginSessionResponse {
+  bytes login_request_id = 1; // ID попытки входа, 16 байт.
+  bytes challenge = 2; // Случайные 32 байта для подписи устройства.
+  google.protobuf.Timestamp expires_at = 3; // Срок действия challenge.
+}
+
+message CompleteSessionRequest {
+  bytes device_id = 1; // ID устройства, 16 байт.
+  bytes login_request_id = 2; // ID попытки, 16 байт.
+  bytes login_signature = 3; // Подпись Ed25519 попытки и challenge, 64 байта.
+}
+
+message CompleteSessionResponse {
+  string bearer_token = 1; // Случайные 32 байта в base64url без заполнения.
+  google.protobuf.Timestamp expires_at = 2; // Срок действия сессии.
+}
+
+message RevokeSessionRequest {}
+message RevokeSessionResponse {}
+
+message IssueWebSocketTicketRequest {}
+
+message IssueWebSocketTicketResponse {
+  bytes ticket = 1; // Одноразовые случайные 32 байта.
+  google.protobuf.Timestamp expires_at = 2; // Срок действия билета.
+}

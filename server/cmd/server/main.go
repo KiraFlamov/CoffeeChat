@@ -69,10 +69,14 @@ func run(ctx context.Context) error {
 
 	connections := hub.New()
 	system := core.NewSystem(store, connections, version.String(), time.Now)
+	auth, err := core.ConfigureAuth(store, os.Getenv("COFFEECHAT_ADMIN_PUBLIC_KEY"), time.Now)
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newHandler(system, connections, origin),
+		Handler:           withAuthRoutes(newHandler(system, connections, origin), auth, origin.String()),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Контекст запросов отменяется по Ctrl+C: так закрываются открытые WebSocket,
 		// которых Shutdown не ждёт.

@@ -55,6 +55,12 @@ variable "budget_id" {
   default = "dn2egu997m9m9hhq6egq" # бюджет 100 ₽ в месяц, пороги 50/80/100 %
 }
 
+variable "admin_public_key" {
+  description = "Открытый ключ админа для проверки авторизации на staging."
+  type        = string
+  default     = ""
+}
+
 module "stand" {
   source = "../../modules/stand"
 
@@ -64,6 +70,7 @@ module "stand" {
   gateway_enabled     = var.gateway_enabled
   billing_account_id  = var.billing_account_id
   budget_id           = var.budget_id
+  admin_public_key    = var.admin_public_key
   deletion_protection = false
 }
 

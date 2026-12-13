@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coffeechat/v1/ws.proto.
  */
 export const file_coffeechat_v1_ws: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2ZmZWVjaGF0L3YxL3dzLnByb3RvEg1jb2ZmZWVjaGF0LnYxIj0KC0NsaWVudEZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IAEIJCgdwYXlsb2FkImQKC1NlcnZlckZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABIlCgVlcnJvchgPIAEoCzIULmNvZmZlZWNoYXQudjEuRXJyb3JIAEIJCgdwYXlsb2FkIisKBEVjaG8SDQoFbm9uY2UYASABKAwSFAoMdmlhX3NlbmRfYXBpGAIgASgIIiYKBUVycm9yEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCULAAQoRY29tLmNvZmZlZWNoYXQudjFCB1dzUHJvdG9QAVpNZ2l0LnNvdXJjZWNyYWZ0LmRldi9kcmZsYW1vdi9jb2ZmZWVjaGF0L3NlcnZlci9nZW4vY29mZmVlY2hhdC92MTtjb2ZmZWVjaGF0djGiAgNDWFiqAg1Db2ZmZWVjaGF0LlYxygINQ29mZmVlY2hhdFxWMeICGUNvZmZlZWNoYXRcVjFcR1BCTWV0YWRhdGHqAg5Db2ZmZWVjaGF0OjpWMWIGcHJvdG8z");
+  fileDesc("ChZjb2ZmZWVjaGF0L3YxL3dzLnByb3RvEg1jb2ZmZWVjaGF0LnYxInIKC0NsaWVudEZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABIzCgxhdXRoZW50aWNhdGUYAiABKAsyGy5jb2ZmZWVjaGF0LnYxLkF1dGhlbnRpY2F0ZUgAQgkKB3BheWxvYWQimwEKC1NlcnZlckZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABI1Cg1hdXRoZW50aWNhdGVkGAIgASgLMhwuY29mZmVlY2hhdC52MS5BdXRoZW50aWNhdGVkSAASJQoFZXJyb3IYDyABKAsyFC5jb2ZmZWVjaGF0LnYxLkVycm9ySABCCQoHcGF5bG9hZCIeCgxBdXRoZW50aWNhdGUSDgoGdGlja2V0GAEgASgMIj8KDUF1dGhlbnRpY2F0ZWQSLgoKZXhwaXJlc19hdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiKwoERWNobxINCgVub25jZRgBIAEoDBIUCgx2aWFfc2VuZF9hcGkYAiABKAgiJgoFRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJQsABChFjb20uY29mZmVlY2hhdC52MUIHV3NQcm90b1ABWk1naXQuc291cmNlY3JhZnQuZGV2L2RyZmxhbW92L2NvZmZlZWNoYXQvc2VydmVyL2dlbi9jb2ZmZWVjaGF0L3YxO2NvZmZlZWNoYXR2MaICA0NYWKoCDUNvZmZlZWNoYXQuVjHKAg1Db2ZmZWVjaGF0XFYx4gIZQ29mZmVlY2hhdFxWMVxHUEJNZXRhZGF0YeoCDkNvZmZlZWNoYXQ6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * Кадр от клиента к серверу. Один двоичный кадр WebSocket = один ClientFrame.
@@ -19,8 +21,6 @@ export const file_coffeechat_v1_ws: GenFile = /*@__PURE__*/
  */
 export type ClientFrame = Message<"coffeechat.v1.ClientFrame"> & {
   /**
-   * Номера 2–14 оставлены под кадры следующих этапов.
-   *
    * @generated from oneof coffeechat.v1.ClientFrame.payload
    */
   payload: {
@@ -29,6 +29,12 @@ export type ClientFrame = Message<"coffeechat.v1.ClientFrame"> & {
      */
     value: Echo;
     case: "echo";
+  } | {
+    /**
+     * @generated from field: coffeechat.v1.Authenticate authenticate = 2;
+     */
+    value: Authenticate;
+    case: "authenticate";
   } | { case: undefined; value?: undefined };
 };
 
@@ -56,6 +62,12 @@ export type ServerFrame = Message<"coffeechat.v1.ServerFrame"> & {
     case: "echo";
   } | {
     /**
+     * @generated from field: coffeechat.v1.Authenticated authenticated = 2;
+     */
+    value: Authenticated;
+    case: "authenticated";
+  } | {
+    /**
      * @generated from field: coffeechat.v1.Error error = 15;
      */
     value: Error;
@@ -69,6 +81,48 @@ export type ServerFrame = Message<"coffeechat.v1.ServerFrame"> & {
  */
 export const ServerFrameSchema: GenMessage<ServerFrame> = /*@__PURE__*/
   messageDesc(file_coffeechat_v1_ws, 1);
+
+/**
+ * Первый двоичный кадр на /ws/chat.
+ *
+ * @generated from message coffeechat.v1.Authenticate
+ */
+export type Authenticate = Message<"coffeechat.v1.Authenticate"> & {
+  /**
+   * Одноразовый билет из IssueWebSocketTicket, 32 байта.
+   *
+   * @generated from field: bytes ticket = 1;
+   */
+  ticket: Uint8Array;
+};
+
+/**
+ * Describes the message coffeechat.v1.Authenticate.
+ * Use `create(AuthenticateSchema)` to create a new message.
+ */
+export const AuthenticateSchema: GenMessage<Authenticate> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_ws, 2);
+
+/**
+ * Подтверждение привязки соединения к HTTP-сессии устройства.
+ *
+ * @generated from message coffeechat.v1.Authenticated
+ */
+export type Authenticated = Message<"coffeechat.v1.Authenticated"> & {
+  /**
+   * Срок действия связанной сессии.
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 1;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coffeechat.v1.Authenticated.
+ * Use `create(AuthenticatedSchema)` to create a new message.
+ */
+export const AuthenticatedSchema: GenMessage<Authenticated> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_ws, 3);
 
 /**
  * Проверочный кадр: сервер возвращает его клиенту без изменений.
@@ -97,7 +151,7 @@ export type Echo = Message<"coffeechat.v1.Echo"> & {
  * Use `create(EchoSchema)` to create a new message.
  */
 export const EchoSchema: GenMessage<Echo> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_ws, 2);
+  messageDesc(file_coffeechat_v1_ws, 4);
 
 /**
  * Ошибка обработки кадра. Соединение при этом не рвётся.
@@ -125,5 +179,5 @@ export type Error = Message<"coffeechat.v1.Error"> & {
  * Use `create(ErrorSchema)` to create a new message.
  */
 export const ErrorSchema: GenMessage<Error> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_ws, 3);
+  messageDesc(file_coffeechat_v1_ws, 5);
 

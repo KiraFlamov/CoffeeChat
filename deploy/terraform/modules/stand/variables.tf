@@ -43,3 +43,13 @@ variable "budget_id" {
   type        = string
   default     = ""
 }
+variable "admin_public_key" {
+  description = "Открытый ключ Ed25519 админа в base64url без заполнения. Пустое значение отключает авторизацию."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.admin_public_key == "" || can(regex("^[A-Za-z0-9_-]{43}$", var.admin_public_key))
+    error_message = "Укажите открытый ключ Ed25519 в base64url без заполнения."
+  }
+}

@@ -10,7 +10,7 @@ x-yc-apigateway:
   cors:
     origin: '${web_origin}'
     methods: 'POST'
-    allowedHeaders: 'Content-Type,Connect-Protocol-Version,Connect-Timeout-Ms'
+    allowedHeaders: 'Content-Type,Connect-Protocol-Version,Connect-Timeout-Ms%{ if auth_enabled },Authorization%{ endif }'
     maxAge: 7200
 
 paths:
@@ -46,3 +46,36 @@ paths:
         type: serverless_containers
         container_id: ${container_id}
         service_account_id: ${gateway_sa_id}
+
+%{ if auth_enabled }
+  /coffeechat.v1.AuthService/{method}:
+    parameters:
+      - in: path
+        name: method
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: authService
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+
+  /ws/chat:
+    x-yc-apigateway-websocket-connect:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    x-yc-apigateway-websocket-message:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    x-yc-apigateway-websocket-disconnect:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+%{ endif }
