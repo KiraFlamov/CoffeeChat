@@ -7,7 +7,16 @@ import {
 import { ClientFrameSchema, ServerFrameSchema } from '@coffeechat/proto/coffeechat/v1/ws_pb';
 import { createClient, Code, ConnectError } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { bindingBytes, decode, digest, encode, hex, loginBytes, parseInvite } from './protocol';
+import {
+  bindingBytes,
+  decode,
+  digest,
+  encode,
+  hex,
+  loginBytes,
+  parseInvite,
+  verifyApproval,
+} from './protocol';
 import { Vault } from './vault';
 
 export interface AuthConfig {
@@ -140,15 +149,7 @@ class Device {
         throw Error('invalid');
       signature = encode(approved.adminSignature);
     }
-    const admin = await crypto.subtle.importKey(
-      'raw',
-      decode(this.config.adminKey),
-      'Ed25519',
-      false,
-      ['verify'],
-    );
-    if (!(await crypto.subtle.verify('Ed25519', admin, decode(signature), bytes)))
-      throw Error('invalid');
+    await verifyApproval(this.config.adminKey, signature, bytes);
     if (!d.approval) {
       // После проверки больше не нужны ни секрет чтения заявки, ни доказательство.
       this.current = await this.vault.save(

@@ -59,6 +59,19 @@ export function bindingBytes(fp: Uint8Array, b: DeviceBinding, challenge?: Uint8
     ...(challenge ? [challenge] : []),
   );
 }
+export async function verifyApproval(
+  adminKey: string,
+  signature: string,
+  bytes: Uint8Array<ArrayBuffer>,
+) {
+  const raw = decode(signature);
+  if (raw.length !== 64) throw Error('invalid');
+  const admin = await crypto.subtle.importKey('raw', decode(adminKey), 'Ed25519', false, [
+    'verify',
+  ]);
+  if (!(await crypto.subtle.verify('Ed25519', admin, raw, bytes))) throw Error('invalid');
+}
+
 export function loginBytes(
   fp: Uint8Array,
   device: Uint8Array,

@@ -29,10 +29,13 @@ async function derive(pin: string, salt: Uint8Array) {
     outputType: 'binary',
   });
   try {
-    return await crypto.subtle.importKey('raw', new Uint8Array(bytes), 'AES-GCM', false, [
-      'encrypt',
-      'decrypt',
-    ]);
+    return await crypto.subtle.importKey(
+      'raw',
+      bytes as Uint8Array<ArrayBuffer>,
+      'AES-GCM',
+      false,
+      ['encrypt', 'decrypt'],
+    );
   } finally {
     bytes.fill(0);
   }

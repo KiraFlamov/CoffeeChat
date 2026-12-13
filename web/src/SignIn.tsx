@@ -12,6 +12,7 @@ import './sign-in.css';
 type View = AuthView | { step: 'pin' | 'loading' };
 type Issue = keyof typeof copy.ru.errors;
 const backgroundLimit = 15 * 60 * 1000;
+const lockEvent = 'coffeechat:lock';
 
 export function SignIn({ config }: { config: AuthConfig }) {
   const [lang, setLang] = useState<'ru' | 'en'>(() =>
@@ -49,25 +50,33 @@ export function SignIn({ config }: { config: AuthConfig }) {
 
   function lock() {
     const w = worker.current;
+    if (!w) return;
     worker.current = null;
     setView({ step: 'loading' });
     setInvite('');
     setPin('');
     setAgain('');
-    if (w) {
-      const timer = setTimeout(() => {
+    const timer = setTimeout(() => {
+      w.terminate();
+      location.reload();
+    }, 3000);
+    void w.api
+      .lock()
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(timer);
         w.terminate();
         location.reload();
-      }, 3000);
-      void w.api
-        .lock()
-        .catch(() => undefined)
-        .finally(() => {
-          clearTimeout(timer);
-          w.terminate();
-          location.reload();
-        });
-    } else location.reload();
+      });
+  }
+
+  function lockAll() {
+    // В соседних вкладках свой воркер и отдельная серверная сессия.
+    try {
+      localStorage.setItem(lockEvent, String(Date.now()));
+    } finally {
+      lock();
+    }
   }
 
   useEffect(() => {
@@ -93,17 +102,22 @@ export function SignIn({ config }: { config: AuthConfig }) {
     function exit() {
       void w.api.lock().catch(() => undefined);
     }
+    function onStorage(event: StorageEvent) {
+      if (event.key === lockEvent) lock();
+    }
     function restore(e: PageTransitionEvent) {
       if (e.persisted) location.reload();
     }
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', exit);
+    window.addEventListener('storage', onStorage);
     window.addEventListener('pageshow', restore);
     return () => {
       clearTimeout(startup);
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', exit);
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener('pageshow', restore);
       worker.current = null;
       w.terminate();
@@ -154,6 +168,9 @@ export function SignIn({ config }: { config: AuthConfig }) {
     }
     setBusy(true);
     running.current = true;
+    // Очищаем поля до ожидания сетевых запросов.
+    setPin('');
+    setAgain('');
     try {
       let next: View;
       if (step === 'invite') {
@@ -173,7 +190,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
         location.reload();
         return;
       } else {
-        lock();
+        lockAll();
         return;
       }
       if (worker.current === w) setView(next);
@@ -182,8 +199,6 @@ export function SignIn({ config }: { config: AuthConfig }) {
       if (reason === 'invite') setView({ step: 'invite', retryAt: 0 });
       setIssue(Object.hasOwn(t.errors, reason) ? (reason as Issue) : 'offline');
     } finally {
-      setPin('');
-      setAgain('');
       setBusy(false);
       running.current = false;
     }
@@ -266,7 +281,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
               <input
                 {...input}
                 value={pin}
-                autoComplete={step === 'pin' ? 'new-password' : 'current-password'}
+                autoComplete="off"
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
               />
             </label>
@@ -277,7 +292,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
               <input
                 {...input}
                 value={again}
-                autoComplete="new-password"
+                autoComplete="off"
                 onChange={(e) => setAgain(e.target.value.replace(/\D/g, ''))}
               />
             </label>
@@ -337,7 +352,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
             </button>
           )}
           {['offline', 'pending'].includes(step) && (
-            <button type="button" className="textButton" onClick={lock}>
+            <button type="button" className="textButton" onClick={lockAll}>
               {t.lock}
             </button>
           )}

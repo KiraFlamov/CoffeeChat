@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { DeviceBindingSchema } from '@coffeechat/proto/coffeechat/v1/auth_pb';
 import { describe, it, expect } from 'vitest';
-import { bindingBytes, loginBytes, encode, parseInvite, hex } from './protocol';
+import { bindingBytes, loginBytes, encode, parseInvite, hex, verifyApproval } from './protocol';
 import { delay } from './vault';
 
 const bytes = (value: number, length = 32) => new Uint8Array(length).fill(value);
@@ -15,6 +15,25 @@ const b = create(DeviceBindingSchema, {
   mlsKey: bytes(7),
 });
 describe('Контракт авторизации', () => {
+  it('проверяет подпись администратора и отвергает подмену ключа MLS, стенда и подписи', async () => {
+    const makeKey = async () =>
+      (await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])) as CryptoKeyPair;
+    const admin = await makeKey();
+    const raw = async (key: CryptoKey) =>
+      encode(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
+    const adminKey = await raw(admin.publicKey);
+    const data = bindingBytes(fp, b);
+    const sig = encode(new Uint8Array(await crypto.subtle.sign('Ed25519', admin.privateKey, data)));
+    await verifyApproval(adminKey, sig, data);
+    await expect(
+      verifyApproval(adminKey, sig, bindingBytes(fp, { ...b, mlsKey: bytes(19) })),
+    ).rejects.toThrow('invalid');
+    await expect(verifyApproval(await raw((await makeKey()).publicKey), sig, data)).rejects.toThrow(
+      'invalid',
+    );
+    await expect(verifyApproval(adminKey, encode(bytes(0, 64)), data)).rejects.toThrow('invalid');
+    await expect(verifyApproval(adminKey, '', data)).rejects.toThrow('invalid');
+  });
   it('формирует подписываемые байты в порядке сервера', () => {
     const header = (name: string) =>
       hex(new TextEncoder().encode('coffeechat/' + name + '/v1')) + '00' + '01'.repeat(32);
