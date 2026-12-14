@@ -1,6 +1,6 @@
 import { fromBinary } from '@bufbuild/protobuf';
 import { EnvelopeSchema, JournalEntrySchema } from '@coffeechat/proto/coffeechat/v1/journal_pb';
-import { enqueue, receive, preview } from './journal';
+import { enqueue, receive, preview, exchange } from './journal';
 import { create, toJsonString } from '@bufbuild/protobuf';
 import { DeviceBindingSchema } from '@coffeechat/proto/coffeechat/v1/auth_pb';
 import {
@@ -99,4 +99,46 @@ it('authenticates text, sender, sequence and ID in both directions across reload
   expect(preview(chat).lines.every((l) => !l.pending)).toBe(true);
   expect(JSON.stringify(preview(chat))).not.toContain('frame');
   await expect(enqueue(a, chat, 'ы'.repeat(2049))).rejects.toThrow();
+});
+
+const rpc = vi.hoisted(() => ({
+  readJournal: vi.fn(),
+  sendMessage: vi.fn(),
+  advanceCursor: vi.fn(),
+}));
+vi.mock('@connectrpc/connect', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@connectrpc/connect')>()),
+  createClient: () => rpc,
+}));
+
+it('reads missed pages and a lost ACK before sending only the remaining draft', async () => {
+  const { a, b, chat, joined } = await pair();
+  await enqueue(a, chat, 'Первое');
+  await enqueue(b, joined, 'Ответ');
+  await enqueue(a, chat, 'Второе');
+  function entry(c: typeof chat, seq: bigint, index = 0) {
+    const envelope = fromBinary(EnvelopeSchema, decode(c.history?.pending[index]?.frame ?? ''));
+    return create(JournalEntrySchema, { seq, envelope });
+  }
+  const first = entry(chat, 2n),
+    reply = entry(joined, 3n),
+    last = entry(chat, 4n, 1);
+  rpc.readJournal
+    .mockResolvedValueOnce({ entries: [first], hasMore: true })
+    .mockResolvedValueOnce({ entries: [reply] })
+    .mockResolvedValueOnce({ entries: [last] });
+  rpc.sendMessage.mockResolvedValue({ ack: { ...last.envelope, seq: 4n } });
+  rpc.advanceCursor.mockResolvedValue({ seq: 4n });
+  const saves: string[] = [];
+  await exchange(a, chat, 'https://example.test', { Authorization: 'test' }, async () => {
+    saves.push(chat.history?.cursor ?? '');
+  });
+  expect(rpc.readJournal.mock.calls.map(([r]) => r.afterSeq)).toEqual([1n, 2n, 3n]);
+  expect(rpc.sendMessage).toHaveBeenCalledExactlyOnceWith(
+    { envelope: last.envelope },
+    expect.anything(),
+  );
+  expect(saves).toEqual(['2', '3', '4', '4']);
+  expect(preview(chat).lines.map((l) => l.text)).toEqual(['Первое', 'Ответ', 'Второе']);
+  expect(chat.history?.pending).toHaveLength(0);
 });

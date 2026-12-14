@@ -17,6 +17,7 @@ import (
 	"git.sourcecraft.dev/drflamov/coffeechat/server/gen/coffeechat/v1/coffeechatv1connect"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/core"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/store/ydb"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestDirectoryWithYDB(t *testing.T) {
@@ -85,6 +86,33 @@ func TestDirectoryWithYDB(t *testing.T) {
 	if _, e := auth.CreateDirectChat(ctx, b, create); e == nil {
 		t.Fatal("чужая бронь")
 	}
+	// Два разных первых commit на одну бронь. Успешный запрос
+	// должен воспроизводиться, а проигравший не должен заменить Welcome.
+	rival := proto.CloneOf(create)
+	rival.Commit[0] ^= 1
+	rival.Welcome[0] ^= 1
+	start := make(chan struct{})
+	type commitResult struct {
+		request *v1.CreateDirectChatRequest
+		err     error
+	}
+	commits := make(chan commitResult, 2)
+	for _, req := range []*v1.CreateDirectChatRequest{create, rival} {
+		go func() {
+			<-start
+			_, err := auth.CreateDirectChat(ctx, a, req)
+			commits <- commitResult{req, err}
+		}()
+	}
+	close(start)
+	winner, loser := <-commits, <-commits
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	if winner.err != nil || !errors.Is(loser.err, core.ErrAuthState) {
+		t.Fatalf("гонка commit: %v, %v", winner.err, loser.err)
+	}
+	create = winner.request
 	for range 2 {
 		if _, e := auth.CreateDirectChat(ctx, a, create); e != nil {
 			t.Fatal(e)

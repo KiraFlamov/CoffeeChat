@@ -142,14 +142,43 @@ export function SignIn({ config }: { config: AuthConfig }) {
     }
   }
   useEffect(() => {
-    if (step !== 'pending' && step !== 'connected') return;
-    const id = setInterval(
-      () => {
+    if (step === 'pending') {
+      const id = setInterval(() => {
         if (!document.hidden) void refresh();
-      },
-      step === 'pending' ? 6000 : 4000,
-    );
-    return () => clearInterval(id);
+      }, 6000);
+      return () => clearInterval(id);
+    }
+    const w = worker.current;
+    if (step !== 'connected' || !w) return;
+    let stopped = false;
+    let waiting = false;
+    const watch = async () => {
+      if (waiting || document.hidden || !navigator.onLine) return;
+      waiting = true;
+      try {
+        await w.api.waitForRefresh();
+        if (stopped || worker.current !== w || document.hidden || !navigator.onLine) return;
+        await refresh();
+      } catch {
+        if (!stopped && worker.current === w) setView({ step: 'offline' });
+        return;
+      } finally {
+        waiting = false;
+      }
+      if (!stopped && worker.current === w) void watch();
+    };
+    const online = () => {
+      void w.api.networkRestored().catch(() => undefined);
+      void watch();
+    };
+    window.addEventListener('online', online);
+    document.addEventListener('visibilitychange', watch);
+    void watch();
+    return () => {
+      stopped = true;
+      window.removeEventListener('online', online);
+      document.removeEventListener('visibilitychange', watch);
+    };
   }, [step]);
 
   async function submit(e: FormEvent) {

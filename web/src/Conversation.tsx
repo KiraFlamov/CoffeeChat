@@ -7,6 +7,7 @@ type Network = 'online' | 'offline' | 'error';
 export function useMessages(worker: RefObject<CryptoWorker | null>) {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [network, setNetwork] = useState<Network>('online');
+  const [connection, setConnection] = useState(0);
   const requested = useRef(true);
   const reload = useCallback(() => {
     requested.current = true;
@@ -23,6 +24,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
       try {
         const status = await api.journalStatus();
         const online = status.online && navigator.onLine;
+        if (online) setConnection(status.connection);
         if (!online) setNetwork('offline');
         if (requested.current || revision !== status.revision || Date.now() >= next) {
           requested.current = false;
@@ -62,7 +64,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
     setThreads((all) => all.map((c) => (c.group === group ? updated : c)));
     reload();
   }
-  return { threads, network, send, reload };
+  return { threads, network, send, reload, connection };
 }
 
 const copy = {
