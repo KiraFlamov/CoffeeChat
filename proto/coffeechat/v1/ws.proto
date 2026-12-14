@@ -17,6 +17,7 @@ message ServerFrame {
   oneof payload {
     Echo echo = 1;
     Authenticated authenticated = 2;
+    JournalChanged journal_changed = 3;
     Error error = 15;
   }
 }
@@ -47,3 +48,6 @@ message Error {
   // Текст для разработчика, без данных пользователя.
   string message = 2;
 }
+
+// Сигнал перечитать журнал. Данные выдаются по авторизованному RPC.
+message JournalChanged {}

@@ -14,6 +14,66 @@ API = "http://localhost:8080"
 PIN = "279145"
 
 
+def messages(alice, bob, tab):
+    def send(page, text):
+        page.locator("textarea").fill(text)
+        page.get_by_test_id("send").click()
+        page.get_by_role("log").get_by_text(text, exact=True).wait_for()
+
+    def history(page, texts):
+        page.get_by_role("log").get_by_text(texts[-1], exact=True).wait_for(timeout=35000)
+        page.get_by_test_id("queued").first.wait_for(state="hidden", timeout=35000)
+        assert page.locator('[data-testid="bubble"] > div').all_inner_texts() == texts
+
+    for page in [alice, tab]:
+        page.get_by_test_id("open-chat").click()
+        page.locator("textarea").wait_for()
+    path = "**/coffeechat.v1.JournalService/SendMessage"
+    attempts = []
+    texts = ["Кофе с молоком ☕", "Да, давай!", "Сохранится после перезапуска", "Вторая запись в очереди"]
+    def lost_ack(route):
+        if route.request.method != "POST":
+            return route.continue_()
+        data = route.request.post_data_buffer
+        assert texts[0].encode() not in data
+        attempts.append(data)
+        if len(attempts) == 1:
+            assert route.fetch().ok
+            return route.abort()
+        route.continue_()
+
+    alice.context.route(path, lost_ack)
+    send(alice, texts[0])
+    history(tab, texts[:1])
+    history(alice, texts[:1])
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    alice.context.unroute(path, lost_ack)
+    print("OK identical encrypted retry after lost send ACK")
+    send(tab, texts[1])
+    history(alice, texts[:2])
+    history(tab, texts[:2])
+    bob.set_offline(True)
+    tab.get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
+    for text in texts[2:]:
+        send(tab, text)
+    assert tab.get_by_test_id("queued").count() == 2
+    tab.close()
+    bob.set_offline(False)
+    tab = bob.new_page()
+    tab.goto(ORIGIN)
+    tab.locator("form input").fill(PIN)
+    tab.get_by_text("Войти", exact=True).click()
+    tab.get_by_test_id("open-chat").click()
+    history(tab, texts)
+    history(alice, texts)
+    alice.reload()
+    alice.locator("form input").fill(PIN)
+    alice.get_by_text("Войти", exact=True).click()
+    alice.get_by_test_id("open-chat").click()
+    history(alice, texts)
+    print("OK bilateral messages, durable offline queue and ordered history")
+
+
 def direct_chat(browser, alice, admin, folder, env):
     alice.get_by_test_id("ready").wait_for()
     bob = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
@@ -63,8 +123,10 @@ def direct_chat(browser, alice, admin, folder, env):
         assert tab.get_by_role("alert").count() == int(attempt == 0)
         if not attempt:
             bob.unroute(path, interrupt)
-        tab.reload()
+        if attempt < 2:
+            tab.reload()
     print("OK offline Welcome, lost ACK, replay and encrypted restore")
+    messages(alice, bob, tab)
     bob.close()
     alice.bring_to_front()
 

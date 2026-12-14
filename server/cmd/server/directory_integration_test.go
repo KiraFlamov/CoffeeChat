@@ -43,7 +43,7 @@ func TestDirectoryWithYDB(t *testing.T) {
 		t.Fatalf("запрос без сессии: %v", e)
 	}
 	client := coffeechatv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
-	alice, _ := enrollTestDevice(t, ctx, client, auth, store, admin, origin)
+	alice, aliceID := enrollTestDevice(t, ctx, client, auth, store, admin, origin)
 	bob, id := enrollTestDevice(t, ctx, client, auth, store, admin, origin)
 	a, err := core.ParseBearer("Bearer " + alice)
 	if err != nil {
@@ -116,6 +116,71 @@ func TestDirectoryWithYDB(t *testing.T) {
 	if box, e := auth.ReadWelcomes(ctx, b); e != nil || len(box.Items) != 0 {
 		t.Fatalf("после ACK: %v", e)
 	}
+	t.Run("journal", func(t *testing.T) {
+		outsider, _ := enrollTestDevice(t, ctx, client, auth, store, admin, origin)
+		other, e := core.ParseBearer("Bearer " + outsider)
+		if e != nil {
+			t.Fatal(e)
+		}
+		group := create.GroupId
+		request := &v1.SendMessageRequest{Envelope: &v1.Envelope{GroupId: group, MessageId: random(16), SenderDevice: aliceID, Epoch: 1, Kind: v1.EntryKind_ENTRY_KIND_APPLICATION, MlsMessage: random(50)}}
+		read := &v1.ReadJournalRequest{GroupId: group, AfterSeq: 1, Limit: 1}
+		cursor := &v1.AdvanceCursorRequest{GroupId: group, Seq: 1}
+		if _, e = auth.ReadJournal(ctx, other, read); !errors.Is(e, core.ErrAuthDenied) {
+			t.Fatal("чужое чтение", e)
+		}
+		if _, e = auth.AdvanceCursor(ctx, other, cursor); !errors.Is(e, core.ErrAuthDenied) {
+			t.Fatal("чужой курсор", e)
+		}
+		if _, e = auth.SendMessage(ctx, b, request, nil); !errors.Is(e, core.ErrAuthDenied) {
+			t.Fatal("подмена отправителя", e)
+		}
+		request.Envelope.Epoch = 2
+		if _, e = auth.SendMessage(ctx, a, request, nil); !errors.Is(e, core.ErrAuthState) {
+			t.Fatal("эпоха", e)
+		}
+		request.Envelope.Epoch = 1
+		seqs := make(chan uint64, 2)
+		for range 2 {
+			go func() {
+				res, err := auth.SendMessage(ctx, a, request, nil)
+				if err != nil {
+					t.Error(err)
+				}
+				seqs <- res.GetAck().GetSeq()
+			}()
+		}
+		first, second := <-seqs, <-seqs
+		if first != 2 || second != 2 {
+			t.Fatal("повтор", first, second)
+		}
+		request.Envelope.MlsMessage[0] ^= 1
+		if _, e = auth.SendMessage(ctx, a, request, nil); !errors.Is(e, core.ErrAuthState) {
+			t.Fatal("конфликт", e)
+		}
+		request.Envelope.MessageId = random(16)
+		request.Envelope.SenderDevice = id
+		if res, e := auth.SendMessage(ctx, b, request, nil); e != nil || res.GetAck().GetSeq() != 3 {
+			t.Fatal("ответ", e)
+		}
+		for _, n := range []uint64{2, 3} {
+			page, e := auth.ReadJournal(ctx, b, read)
+			if e != nil || len(page.Entries) != 1 || page.Entries[0].Seq != n || page.HasMore != (n == 2) {
+				t.Fatal("страница", e)
+			}
+			read.AfterSeq = n
+		}
+		for _, n := range []uint64{3, 2} {
+			cursor.Seq = n
+			if c, e := auth.AdvanceCursor(ctx, b, cursor); e != nil || c.Seq != 3 {
+				t.Fatal("курсор", e)
+			}
+		}
+		cursor.Seq = 4
+		if _, e = auth.AdvanceCursor(ctx, b, cursor); !errors.Is(e, core.ErrAuthState) {
+			t.Fatal("будущий курсор", e)
+		}
+	})
 	if e := auth.RevokeSession(ctx, a); e != nil {
 		t.Fatal(e)
 	}

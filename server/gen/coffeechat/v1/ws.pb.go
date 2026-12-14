@@ -112,6 +112,7 @@ type ServerFrame struct {
 	//
 	//	*ServerFrame_Echo
 	//	*ServerFrame_Authenticated
+	//	*ServerFrame_JournalChanged
 	//	*ServerFrame_Error
 	Payload       isServerFrame_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
@@ -173,6 +174,15 @@ func (x *ServerFrame) GetAuthenticated() *Authenticated {
 	return nil
 }
 
+func (x *ServerFrame) GetJournalChanged() *JournalChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerFrame_JournalChanged); ok {
+			return x.JournalChanged
+		}
+	}
+	return nil
+}
+
 func (x *ServerFrame) GetError() *Error {
 	if x != nil {
 		if x, ok := x.Payload.(*ServerFrame_Error); ok {
@@ -194,6 +204,10 @@ type ServerFrame_Authenticated struct {
 	Authenticated *Authenticated `protobuf:"bytes,2,opt,name=authenticated,proto3,oneof"`
 }
 
+type ServerFrame_JournalChanged struct {
+	JournalChanged *JournalChanged `protobuf:"bytes,3,opt,name=journal_changed,json=journalChanged,proto3,oneof"`
+}
+
 type ServerFrame_Error struct {
 	Error *Error `protobuf:"bytes,15,opt,name=error,proto3,oneof"`
 }
@@ -201,6 +215,8 @@ type ServerFrame_Error struct {
 func (*ServerFrame_Echo) isServerFrame_Payload() {}
 
 func (*ServerFrame_Authenticated) isServerFrame_Payload() {}
+
+func (*ServerFrame_JournalChanged) isServerFrame_Payload() {}
 
 func (*ServerFrame_Error) isServerFrame_Payload() {}
 
@@ -405,6 +421,43 @@ func (x *Error) GetMessage() string {
 	return ""
 }
 
+// Сигнал перечитать журнал. Данные выдаются по авторизованному RPC.
+type JournalChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JournalChanged) Reset() {
+	*x = JournalChanged{}
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JournalChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JournalChanged) ProtoMessage() {}
+
+func (x *JournalChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_coffeechat_v1_ws_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JournalChanged.ProtoReflect.Descriptor instead.
+func (*JournalChanged) Descriptor() ([]byte, []int) {
+	return file_coffeechat_v1_ws_proto_rawDescGZIP(), []int{6}
+}
+
 var File_coffeechat_v1_ws_proto protoreflect.FileDescriptor
 
 const file_coffeechat_v1_ws_proto_rawDesc = "" +
@@ -413,10 +466,11 @@ const file_coffeechat_v1_ws_proto_rawDesc = "" +
 	"\vClientFrame\x12)\n" +
 	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12A\n" +
 	"\fauthenticate\x18\x02 \x01(\v2\x1b.coffeechat.v1.AuthenticateH\x00R\fauthenticateB\t\n" +
-	"\apayload\"\xb7\x01\n" +
+	"\apayload\"\x81\x02\n" +
 	"\vServerFrame\x12)\n" +
 	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12D\n" +
-	"\rauthenticated\x18\x02 \x01(\v2\x1c.coffeechat.v1.AuthenticatedH\x00R\rauthenticated\x12,\n" +
+	"\rauthenticated\x18\x02 \x01(\v2\x1c.coffeechat.v1.AuthenticatedH\x00R\rauthenticated\x12H\n" +
+	"\x0fjournal_changed\x18\x03 \x01(\v2\x1d.coffeechat.v1.JournalChangedH\x00R\x0ejournalChanged\x12,\n" +
 	"\x05error\x18\x0f \x01(\v2\x14.coffeechat.v1.ErrorH\x00R\x05errorB\t\n" +
 	"\apayload\"&\n" +
 	"\fAuthenticate\x12\x16\n" +
@@ -430,7 +484,8 @@ const file_coffeechat_v1_ws_proto_rawDesc = "" +
 	"viaSendApi\"5\n" +
 	"\x05Error\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessageB\xc0\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x10\n" +
+	"\x0eJournalChangedB\xc0\x01\n" +
 	"\x11com.coffeechat.v1B\aWsProtoP\x01ZMgit.sourcecraft.dev/drflamov/coffeechat/server/gen/coffeechat/v1;coffeechatv1\xa2\x02\x03CXX\xaa\x02\rCoffeechat.V1\xca\x02\rCoffeechat\\V1\xe2\x02\x19Coffeechat\\V1\\GPBMetadata\xea\x02\x0eCoffeechat::V1b\x06proto3"
 
 var (
@@ -445,7 +500,7 @@ func file_coffeechat_v1_ws_proto_rawDescGZIP() []byte {
 	return file_coffeechat_v1_ws_proto_rawDescData
 }
 
-var file_coffeechat_v1_ws_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_coffeechat_v1_ws_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_coffeechat_v1_ws_proto_goTypes = []any{
 	(*ClientFrame)(nil),           // 0: coffeechat.v1.ClientFrame
 	(*ServerFrame)(nil),           // 1: coffeechat.v1.ServerFrame
@@ -453,20 +508,22 @@ var file_coffeechat_v1_ws_proto_goTypes = []any{
 	(*Authenticated)(nil),         // 3: coffeechat.v1.Authenticated
 	(*Echo)(nil),                  // 4: coffeechat.v1.Echo
 	(*Error)(nil),                 // 5: coffeechat.v1.Error
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
+	(*JournalChanged)(nil),        // 6: coffeechat.v1.JournalChanged
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
 }
 var file_coffeechat_v1_ws_proto_depIdxs = []int32{
 	4, // 0: coffeechat.v1.ClientFrame.echo:type_name -> coffeechat.v1.Echo
 	2, // 1: coffeechat.v1.ClientFrame.authenticate:type_name -> coffeechat.v1.Authenticate
 	4, // 2: coffeechat.v1.ServerFrame.echo:type_name -> coffeechat.v1.Echo
 	3, // 3: coffeechat.v1.ServerFrame.authenticated:type_name -> coffeechat.v1.Authenticated
-	5, // 4: coffeechat.v1.ServerFrame.error:type_name -> coffeechat.v1.Error
-	6, // 5: coffeechat.v1.Authenticated.expires_at:type_name -> google.protobuf.Timestamp
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	6, // 4: coffeechat.v1.ServerFrame.journal_changed:type_name -> coffeechat.v1.JournalChanged
+	5, // 5: coffeechat.v1.ServerFrame.error:type_name -> coffeechat.v1.Error
+	7, // 6: coffeechat.v1.Authenticated.expires_at:type_name -> google.protobuf.Timestamp
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_coffeechat_v1_ws_proto_init() }
@@ -481,6 +538,7 @@ func file_coffeechat_v1_ws_proto_init() {
 	file_coffeechat_v1_ws_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerFrame_Echo)(nil),
 		(*ServerFrame_Authenticated)(nil),
+		(*ServerFrame_JournalChanged)(nil),
 		(*ServerFrame_Error)(nil),
 	}
 	type x struct{}
@@ -489,7 +547,7 @@ func file_coffeechat_v1_ws_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_coffeechat_v1_ws_proto_rawDesc), len(file_coffeechat_v1_ws_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

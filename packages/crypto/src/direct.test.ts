@@ -1,3 +1,6 @@
+import { fromBinary } from '@bufbuild/protobuf';
+import { EnvelopeSchema, JournalEntrySchema } from '@coffeechat/proto/coffeechat/v1/journal_pb';
+import { enqueue, receive, preview } from './journal';
 import { create, toJsonString } from '@bufbuild/protobuf';
 import { DeviceBindingSchema } from '@coffeechat/proto/coffeechat/v1/auth_pb';
 import {
@@ -26,7 +29,7 @@ async function identity() {
     challengeUntil: 0,
   };
 }
-it('joins the same epoch and rejects substitutions and expired packages', async () => {
+async function pair() {
   const a = await identity(),
     b = await identity(),
     c = await identity();
@@ -44,6 +47,10 @@ it('joins the same epoch and rejects substitutions and expired packages', async 
     welcome: decode(welcome),
   });
   const joined = await accept(b, self(a), item, keys);
+  return { a, b, c, p, chat, item, joined, keys };
+}
+it('joins the same epoch and rejects substitutions and expired packages', async () => {
+  const { a, b, c, p, chat, item, joined, keys } = await pair();
   const auth = restore(chat).keySchedule.epochAuthenticator;
   expect(auth.length).toBe(32);
   expect(restore(joined).keySchedule.epochAuthenticator).toEqual(auth);
@@ -54,10 +61,42 @@ it('joins the same epoch and rejects substitutions and expired packages', async 
   ).rejects.toThrow();
   item.welcome[50] = (item.welcome[50] ?? 0) ^ 1;
   await expect(accept(b, self(a), item, keys)).rejects.toThrow();
-  const clock = vi.spyOn(Date, 'now').mockReturnValue((keys.expires + 10) * 1000);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue((Number(p.expiresUnix) + 10) * 1000);
   try {
     await expect(initiate(a, self(b), p)).rejects.toThrow();
   } finally {
     clock.mockRestore();
   }
+});
+it('authenticates text, sender, sequence and ID in both directions across reload', async () => {
+  const { a, b, chat, joined } = await pair();
+  await enqueue(a, chat, 'Кофе ☕');
+  await enqueue(b, joined, 'Да!');
+  function entry(c: typeof chat, seq: bigint) {
+    const envelope = fromBinary(EnvelopeSchema, decode(c.history?.pending[0]?.frame ?? ''));
+    return create(JournalEntrySchema, { seq, envelope });
+  }
+  const one = entry(chat, 2n),
+    two = entry(joined, 3n);
+  const bad = entry(chat, 2n);
+  if (!bad.envelope) throw Error();
+  bad.envelope.messageId = new Uint8Array(16);
+  await expect(receive(b, joined, bad)).rejects.toThrow();
+  await expect(receive(b, joined, two)).rejects.toThrow();
+  await expect(receive(a, chat, bad)).rejects.toThrow();
+  const fake = entry(chat, 2n);
+  if (!fake.envelope) throw Error();
+  fake.envelope.senderDevice = self(b).deviceId;
+  await expect(receive(b, joined, fake)).rejects.toThrow();
+  const restored = structuredClone(joined);
+  for (const item of [one, two]) {
+    await receive(a, chat, item);
+    await receive(b, restored, item);
+  }
+  await expect(receive(b, restored, one)).rejects.toThrow();
+  expect(preview(chat).lines.map((l) => l.text)).toEqual(['Кофе ☕', 'Да!']);
+  expect(preview(restored).lines.map((l) => l.mine)).toEqual([false, true]);
+  expect(preview(chat).lines.every((l) => !l.pending)).toBe(true);
+  expect(JSON.stringify(preview(chat))).not.toContain('frame');
+  await expect(enqueue(a, chat, 'ы'.repeat(2049))).rejects.toThrow();
 });

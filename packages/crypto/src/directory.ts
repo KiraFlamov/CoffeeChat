@@ -14,7 +14,7 @@ import {
 } from './direct';
 import { encode, decode, hex } from './protocol';
 
-function id(value: string) {
+export function id(value: string) {
   if (!/^[a-f0-9]{32}$/.test(value)) throw Error('invalid');
   return Uint8Array.from(value.match(/../g) ?? [], (s) => parseInt(s, 16));
 }

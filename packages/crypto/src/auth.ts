@@ -1,3 +1,6 @@
+import { enqueue, exchange, preview } from './journal';
+import { self } from './direct';
+import type { Identity } from './vault';
 import { synchronize } from './directory';
 import { create, fromBinary, toBinary, fromJsonString, toJsonString } from '@bufbuild/protobuf';
 import {
@@ -58,6 +61,9 @@ class Device {
   expires = 0;
   expired = false;
   stopped = false;
+  revision = 0;
+  retryAfter = 0;
+  failures = 0;
   constructor(readonly config: AuthConfig) {
     this.rpc = client(config.apiUrl);
     this.vault = new Vault(config.apiUrl + '/' + config.adminKey);
@@ -225,7 +231,20 @@ class Device {
           if (frame.payload.case !== 'authenticated' || !frame.payload.value.expiresAt)
             return fail();
           clearTimeout(timer);
-          socket.onmessage = null;
+          this.revision++;
+          this.retryAfter = this.failures = 0;
+          socket.onmessage = ({ data }) => {
+            try {
+              if (!(data instanceof ArrayBuffer) || data.byteLength > 4096) throw Error('invalid');
+              if (
+                fromBinary(ServerFrameSchema, new Uint8Array(data)).payload.case ===
+                'journalChanged'
+              )
+                this.revision++;
+            } catch {
+              socket.close();
+            }
+          };
           socket.onclose = null;
           resolve();
         } catch {
@@ -246,6 +265,19 @@ async function resume(): Promise<AuthView> {
     return await active().resume();
   } catch (error) {
     if (error instanceof Error && error.message === 'invalid') return { step: 'invalid' };
+    const d = device;
+    if (
+      error instanceof ConnectError &&
+      [Code.PermissionDenied, Code.Unauthenticated].includes(error.code)
+    )
+      return { step: 'invalid' };
+    if (d?.current?.identity.approval && !d.stopped) {
+      d.retryAfter =
+        Date.now() +
+        Math.min(60000, 2000 * 2 ** Math.min(d.failures++, 5)) +
+        ((crypto.getRandomValues(new Uint16Array(1))[0] ?? 0) % 1000);
+      return { step: 'connected', device: hex(self(d.current.identity).deviceId) };
+    }
     return { step: 'offline' };
   }
 }
@@ -253,36 +285,81 @@ async function resume(): Promise<AuthView> {
 function rejectAction(code: string): never {
   throw Error(code);
 }
+async function locked<T>(
+  fn: (d: Device, identity: Identity, save: () => Promise<void>) => Promise<T>,
+) {
+  const d = active();
+  try {
+    return await navigator.locks.request('coffeechat-directory', async () => {
+      const check = () => {
+        if (d.stopped || !d.current?.identity.approval) throw Error('locked');
+        return d.current;
+      };
+      let row = await d.vault.reload(check().key);
+      const save = async () => {
+        check();
+        row = await d.vault.save(row.identity, row.key, row.salt, row.iv);
+        check();
+        d.current = row;
+      };
+      return fn(d, row.identity, save);
+    });
+  } catch {
+    return rejectAction('directory');
+  }
+}
 export const authApi = {
   async syncChats(peer?: string) {
+    return locked(async (d, identity, save) => {
+      if (!d.bearer) throw Error('offline');
+      return synchronize(
+        identity,
+        d.config,
+        await d.fingerprint,
+        () => {
+          if (d.stopped || !d.bearer) throw Error('offline');
+          return { headers: d.headers() };
+        },
+        save,
+        peer,
+      );
+    });
+  },
+  async journalStatus() {
     const d = active();
-    try {
-      return await navigator.locks.request('coffeechat-directory', async () => {
-        const check = () => {
-          if (d.stopped || !d.bearer || !d.current) throw Error('locked');
-          return d.current;
-        };
-        let row = await d.vault.reload(check().key);
-        return synchronize(
-          row.identity,
-          d.config,
-          await d.fingerprint,
-          () => {
-            check();
-            return { headers: d.headers() };
-          },
-          async () => {
-            check();
-            row = await d.vault.save(row.identity, row.key, row.salt, row.iv);
-            check();
-            d.current = row;
-          },
-          peer,
-        );
-      });
-    } catch {
-      return rejectAction('directory');
+    return { revision: d.revision, online: !!d.bearer && d.socket?.readyState === WebSocket.OPEN };
+  },
+  async queueText(group: string, text: string) {
+    return locked(async (d, identity, save) => {
+      const chat = identity.direct?.chats.find((c) => c.group === group);
+      if (!chat) throw Error('invalid');
+      await enqueue(identity, chat, text);
+      await save();
+      d.revision++;
+      return preview(chat);
+    });
+  },
+  async messages(sync: boolean) {
+    // Отдельная блокировка на проход по одному чату. Ошибка в нём
+    // не должна блокировать очередь остальных собеседников.
+    const snapshot = () =>
+      locked(async (_d, identity) => (identity.direct?.chats ?? []).map(preview));
+    const local = await snapshot();
+    if (!sync || !local.length) return local;
+    let failed = false;
+    for (const { group } of local) {
+      try {
+        await locked(async (d, identity, save) => {
+          const chat = identity.direct?.chats.find((c) => c.group === group);
+          if (!chat || !d.bearer) throw Error('offline');
+          await exchange(identity, chat, d.config.apiUrl, d.headers(), save);
+        });
+      } catch {
+        failed = true;
+      }
     }
+    if (failed) return rejectAction('directory');
+    return snapshot();
   },
   async initialize(config: AuthConfig): Promise<AuthView> {
     if (!config.adminKey || decode(config.adminKey).length !== 32) return { step: 'disabled' };
@@ -319,8 +396,12 @@ export const authApi = {
   async refresh() {
     const d = active();
     if (d.socket?.readyState === WebSocket.OPEN && Date.now() < d.expires - 10000) return null;
+    if (Date.now() < d.retryAfter) return null;
     await d.disconnect();
-    return resume();
+    const next = await resume();
+    if (next.step === 'offline' && d.current?.identity.approval)
+      return { step: 'connected' as const, device: hex(self(d.current.identity).deviceId) };
+    return next;
   },
   async forgetExpired() {
     const d = active();

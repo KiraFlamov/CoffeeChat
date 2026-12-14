@@ -155,6 +155,9 @@ func (a *Auth) AuthenticateChat(ctx context.Context, connectionID string, ticket
 		if err := tx.Delete(ctx, "ticket", ticketHash); err != nil {
 			return nil, err
 		}
+		if err = tx.Put(ctx, "mls-online", session.Device, id, &session.Expires); err != nil {
+			return nil, err
+		}
 		err = authWrite(ctx, tx, "chat", id, chatConnection{hash, ticketHash}, &session.Expires)
 		return &v1.Authenticated{ExpiresAt: timestamppb.New(session.Expires)}, err
 	})
