@@ -1,6 +1,6 @@
 module git.sourcecraft.dev/drflamov/coffeechat/deploy/image
 
-go 1.27
+go 1.27.5
 
 require github.com/google/go-containerregistry v0.22.1
 

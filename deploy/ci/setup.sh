@@ -10,8 +10,8 @@
 # поэтому всё скачивается каждый раз.
 set -euo pipefail
 
-GO_VERSION=1.27.4
-GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+GO_VERSION=1.27.5
+GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 NODE_VERSION=26.13.1
 NODE_SHA256=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
 # Та же версия pnpm, что у автора: от неё зависит формат pnpm-lock.yaml.
