@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package coffeechat.v1;
+
+import "coffeechat/v1/auth.proto";
+
+// Все операции требуют сессию устройства. Сервер не раскрывает секреты MLS.
+service DirectoryService {
+  rpc PublishKeyPackages(PublishKeyPackagesRequest) returns (PublishKeyPackagesResponse);
+  rpc ClaimKeyPackage(ClaimKeyPackageRequest) returns (ClaimKeyPackageResponse);
+  rpc CreateDirectChat(CreateDirectChatRequest) returns (CreateDirectChatResponse);
+  rpc ReadWelcomes(ReadWelcomesRequest) returns (ReadWelcomesResponse);
+  rpc AckWelcome(AckWelcomeRequest) returns (AckWelcomeResponse);
+}
+
+message PublicKeyPackage {
+  bytes package_ref = 1;
+  bytes data = 2;
+  int64 expires_unix = 3;
+}
+
+message PublishKeyPackagesRequest {
+  repeated PublicKeyPackage packages = 1;
+}
+
+message PublishKeyPackagesResponse {
+  uint32 available = 1;
+}
+
+message ClaimKeyPackageRequest {
+  bytes recipient_id = 1;
+  bytes request_id = 2;
+}
+
+message ClaimKeyPackageResponse {
+  ApprovedDevice device = 1;
+  PublicKeyPackage key_package = 2;
+}
+
+message CreateDirectChatRequest {
+  bytes recipient_id = 1;
+  bytes request_id = 2;
+  bytes group_id = 3;
+  bytes package_ref = 4;
+  bytes commit = 5;
+  bytes welcome = 6;
+}
+
+message CreateDirectChatResponse {}
+
+message PendingWelcome {
+  bytes group_id = 1;
+  bytes package_ref = 2;
+  bytes welcome = 3;
+  ApprovedDevice sender = 4;
+}
+
+message ReadWelcomesRequest {}
+
+message ReadWelcomesResponse {
+  repeated PendingWelcome items = 1;
+}
+
+message AckWelcomeRequest {
+  bytes group_id = 1;
+}
+
+message AckWelcomeResponse {}

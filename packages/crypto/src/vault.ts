@@ -1,6 +1,8 @@
+import type { DirectData } from './direct';
 import { argon2id } from 'hash-wasm';
 
 export interface Identity {
+  direct?: DirectData;
   login: JsonWebKey;
   mls: JsonWebKey;
   binding: string;
@@ -108,11 +110,31 @@ export class Vault {
       );
       await this.access((old) => {
         if (String(old?.iv) !== String(previous)) throw Error('changed');
-        return { salt, iv, ciphertext, failures: 0, retryAt: 0 };
+        return { salt, iv, ciphertext, failures: old?.failures ?? 0, retryAt: old?.retryAt ?? 0 };
       });
       return { identity, key, salt, iv };
     } finally {
       data.fill(0);
+    }
+  }
+
+  async reload(key: CryptoKey) {
+    const row = await this.access();
+    if (!row) throw Error('storage');
+    const data = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: row.iv, additionalData: this.aad },
+      key,
+      row.ciphertext,
+    );
+    try {
+      return {
+        identity: JSON.parse(new TextDecoder().decode(data)) as Identity,
+        iv: row.iv,
+        key,
+        salt: row.salt,
+      };
+    } finally {
+      new Uint8Array(data).fill(0);
     }
   }
 

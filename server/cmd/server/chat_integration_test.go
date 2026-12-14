@@ -64,7 +64,7 @@ func TestChatAuthenticationWithYDB(t *testing.T) {
 	}
 	checkAuthPreflight(t, ctx, httpClient, api, origin)
 	client := coffeechatv1connect.NewAuthServiceClient(httpClient, api)
-	authSession := enrollTestDevice(t, ctx, client, auth, store, adminPrivate, origin)
+	authSession, _ := enrollTestDevice(t, ctx, client, auth, store, adminPrivate, origin)
 	ticketRequest := testAuthRequest(&v1.IssueWebSocketTicketRequest{}, origin)
 	ticketRequest.Header().Set("Authorization", "Bearer "+authSession)
 	ticket, err := client.IssueWebSocketTicket(ctx, ticketRequest)
@@ -155,7 +155,7 @@ func testAuthRequest[T any](message *T, origin string) *connect.Request[T] {
 
 func enrollTestDevice(t *testing.T, ctx context.Context, client coffeechatv1connect.AuthServiceClient,
 	auth *core.Auth, store port.AuthStore, admin ed25519.PrivateKey, origin string,
-) string {
+) (string, []byte) {
 	t.Helper()
 	loginPublic, loginPrivate, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -229,7 +229,7 @@ func enrollTestDevice(t *testing.T, ctx context.Context, client coffeechatv1conn
 	if _, err := client.CompleteSession(ctx, proof); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("reused challenge did not fail: %v", err)
 	}
-	return session.Msg.GetBearerToken()
+	return session.Msg.GetBearerToken(), b.GetDeviceId()
 }
 
 func exchangeChatFrame(t *testing.T, ctx context.Context, url string, headers http.Header, frame []byte) *v1.ServerFrame {

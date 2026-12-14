@@ -14,6 +14,61 @@ API = "http://localhost:8080"
 PIN = "279145"
 
 
+def direct_chat(browser, alice, admin, folder, env):
+    alice.get_by_test_id("ready").wait_for()
+    bob = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    tab = bob.new_page()
+    tab.goto(ORIGIN)
+    tab.locator("textarea").fill(sp.check_output([admin, "invite"], env=env, text=True))
+    tab.get_by_text("Продолжить").click()
+    inputs = tab.locator("form input")
+    inputs.first.fill(PIN)
+    inputs.last.fill(PIN)
+    tab.get_by_text("Отправить заявку").click()
+    tab.get_by_text("Скопировать заявку").click()
+    tab.get_by_text("Заявка скопирована").wait_for()
+    request = folder / "bob.json"
+    request.write_text(tab.evaluate("navigator.clipboard.readText()"))
+    signature = sp.check_output([admin, "sign-device", request, folder/"seed"], env=env)
+    assert bob.request.post(API + "/coffeechat.v1.AuthService/ApproveEnrollment",
+                            headers={"Origin": ORIGIN, "Connect-Protocol-Version": "1"},
+                            data=json.loads(signature)).ok
+    tab.get_by_test_id("ready").wait_for()
+    recipient = tab.get_by_test_id("device").inner_text()
+    tab.close()
+    assert not bob.pages
+    alice.bring_to_front()
+    alice.get_by_label("ID устройства собеседника").fill(recipient)
+    alice.get_by_text("Создать чат", exact=True).click()
+    group = alice.get_by_test_id("group").inner_text()
+    print("OK chat created with recipient offline")
+    path = "**/coffeechat.v1.DirectoryService/AckWelcome"
+    acks = []
+    bob.on("request", lambda r: acks.append(True) if r.url.endswith("/AckWelcome")
+           and r.method == "POST" else None)
+
+    def interrupt(route):
+        if route.request.method == "POST":
+            return route.abort()
+        route.continue_()
+    bob.route(path, interrupt)
+    tab = bob.new_page()
+    tab.goto(ORIGIN)
+    for attempt in range(3):
+        tab.locator("form input").fill(PIN)
+        tab.get_by_text("Войти", exact=True).click()
+        tab.get_by_test_id("ready").wait_for(state="attached")
+        assert len(acks) == [1, 2, 2][attempt]
+        assert tab.get_by_test_id("group").all_inner_texts() == [group]
+        assert tab.get_by_role("alert").count() == int(attempt == 0)
+        if not attempt:
+            bob.unroute(path, interrupt)
+        tab.reload()
+    print("OK offline Welcome, lost ACK, replay and encrypted restore")
+    bob.close()
+    alice.bring_to_front()
+
+
 def exercise(browser, admin, folder, env):
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     page = context.new_page()
@@ -114,6 +169,7 @@ def exercise(browser, admin, folder, env):
     page.get_by_text("Войти", exact=True).click()
     page.get_by_text("Вы на связи").wait_for()
     print("OK lock, PIN login without invitation")
+    direct_chat(browser, page, admin, folder, env)
     other = context.new_page()
     other.goto(ORIGIN)
     other.locator("form input").fill(PIN)

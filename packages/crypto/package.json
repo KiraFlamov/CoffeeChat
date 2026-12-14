@@ -16,9 +16,7 @@
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-web": "2.3.0",
     "comlink": "4.4.2",
-    "hash-wasm": "4.12.0"
-  },
-  "devDependencies": {
+    "hash-wasm": "4.12.0",
     "@noble/hashes": "2.4.0",
     "ts-mls": "2.0.0"
   }

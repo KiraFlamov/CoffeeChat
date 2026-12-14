@@ -1,3 +1,4 @@
+import { synchronize } from './directory';
 import { create, fromBinary, toBinary, fromJsonString, toJsonString } from '@bufbuild/protobuf';
 import {
   AuthService,
@@ -253,6 +254,36 @@ function rejectAction(code: string): never {
   throw Error(code);
 }
 export const authApi = {
+  async syncChats(peer?: string) {
+    const d = active();
+    try {
+      return await navigator.locks.request('coffeechat-directory', async () => {
+        const check = () => {
+          if (d.stopped || !d.bearer || !d.current) throw Error('locked');
+          return d.current;
+        };
+        let row = await d.vault.reload(check().key);
+        return synchronize(
+          row.identity,
+          d.config,
+          await d.fingerprint,
+          () => {
+            check();
+            return { headers: d.headers() };
+          },
+          async () => {
+            check();
+            row = await d.vault.save(row.identity, row.key, row.salt, row.iv);
+            check();
+            d.current = row;
+          },
+          peer,
+        );
+      });
+    } catch {
+      return rejectAction('directory');
+    }
+  },
   async initialize(config: AuthConfig): Promise<AuthView> {
     if (!config.adminKey || decode(config.adminKey).length !== 32) return { step: 'disabled' };
     device = new Device(config);
