@@ -43,7 +43,7 @@ export function Chats({
   device: string;
 }) {
   const t = labels[lang];
-  const { threads, send, reload, network } = useMessages(worker);
+  const { threads, send, reload, network, connection } = useMessages(worker);
   const [selected, select] = useState('');
   const current = threads.find((c) => c.group === selected);
   const [result, setResult] = useState<Status>();
@@ -71,8 +71,9 @@ export function Chats({
     [worker, reload],
   );
   useEffect(() => {
-    void sync();
-  }, [sync]);
+    if (connection) void sync();
+    else setBusy(false);
+  }, [sync, connection]);
   const offline = network === 'offline';
   useEffect(() => {
     if (!offline && failed && !result && network === 'online') {

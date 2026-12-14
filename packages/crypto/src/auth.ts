@@ -22,6 +22,7 @@ import {
   verifyApproval,
 } from './protocol';
 import { Vault } from './vault';
+import { Reconnect } from './reconnect';
 
 export interface AuthConfig {
   apiUrl: string;
@@ -62,8 +63,8 @@ class Device {
   expired = false;
   stopped = false;
   revision = 0;
-  retryAfter = 0;
-  failures = 0;
+  connection = 0;
+  readonly reconnect = new Reconnect();
   constructor(readonly config: AuthConfig) {
     this.rpc = client(config.apiUrl);
     this.vault = new Vault(config.apiUrl + '/' + config.adminKey);
@@ -196,8 +197,9 @@ class Device {
     return { Authorization: 'Bearer ' + this.bearer };
   }
   async disconnect() {
-    this.socket?.close();
+    const socket = this.socket;
     this.socket = null;
+    socket?.close();
     if (!this.bearer) return;
     const headers = this.headers();
     this.bearer = '';
@@ -232,7 +234,8 @@ class Device {
             return fail();
           clearTimeout(timer);
           this.revision++;
-          this.retryAfter = this.failures = 0;
+          this.connection++;
+          this.reconnect.connected(this.expires);
           socket.onmessage = ({ data }) => {
             try {
               if (!(data instanceof ArrayBuffer) || data.byteLength > 4096) throw Error('invalid');
@@ -245,7 +248,9 @@ class Device {
               socket.close();
             }
           };
-          socket.onclose = null;
+          socket.onclose = () => {
+            if (!this.stopped && this.socket === socket) this.reconnect.failed();
+          };
           resolve();
         } catch {
           fail();
@@ -272,10 +277,7 @@ async function resume(): Promise<AuthView> {
     )
       return { step: 'invalid' };
     if (d?.current?.identity.approval && !d.stopped) {
-      d.retryAfter =
-        Date.now() +
-        Math.min(60000, 2000 * 2 ** Math.min(d.failures++, 5)) +
-        ((crypto.getRandomValues(new Uint16Array(1))[0] ?? 0) % 1000);
+      d.reconnect.failed();
       return { step: 'connected', device: hex(self(d.current.identity).deviceId) };
     }
     return { step: 'offline' };
@@ -327,7 +329,11 @@ export const authApi = {
   },
   async journalStatus() {
     const d = active();
-    return { revision: d.revision, online: !!d.bearer && d.socket?.readyState === WebSocket.OPEN };
+    return {
+      revision: d.revision,
+      connection: d.connection,
+      online: !!d.bearer && d.socket?.readyState === WebSocket.OPEN,
+    };
   },
   async queueText(group: string, text: string) {
     return locked(async (d, identity, save) => {
@@ -393,11 +399,17 @@ export const authApi = {
     }
     return resume();
   },
+  async networkRestored() {
+    active().reconnect.restored();
+  },
+  async waitForRefresh() {
+    await active().reconnect.wait();
+  },
   async refresh() {
     const d = active();
     if (d.socket?.readyState === WebSocket.OPEN && Date.now() < d.expires - 10000) return null;
-    if (Date.now() < d.retryAfter) return null;
     await d.disconnect();
+    if (d.stopped || device !== d) return null;
     const next = await resume();
     if (next.step === 'offline' && d.current?.identity.approval)
       return { step: 'connected' as const, device: hex(self(d.current.identity).deviceId) };

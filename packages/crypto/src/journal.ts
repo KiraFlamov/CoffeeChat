@@ -104,6 +104,17 @@ export async function exchange(
   );
   const h = history(chat),
     groupId = id(chat.group);
+  async function catchUp() {
+    for (;;) {
+      const page = await rpc.readJournal({ groupId, afterSeq: BigInt(h.cursor) }, { headers });
+      if (!page.entries.length && page.hasMore) throw Error('invalid');
+      for (const entry of page.entries) await receive(d, chat, entry);
+      if (page.entries.length) await save();
+      if (!page.hasMore) break;
+    }
+  }
+  // После разрыва в журнале уже могут быть сообщения с потерянным ACK.
+  await catchUp();
   // Снимаем запись с очереди только при чтении того же конверта из журнала.
   // До этого повторы отправляют уже сохранённые байты, не двигая MLS повторно.
   for (const item of h.pending) {
@@ -117,13 +128,7 @@ export async function exchange(
     )
       throw Error('invalid');
   }
-  for (;;) {
-    const page = await rpc.readJournal({ groupId, afterSeq: BigInt(h.cursor) }, { headers });
-    if (!page.entries.length && page.hasMore) throw Error('invalid');
-    for (const entry of page.entries) await receive(d, chat, entry);
-    if (page.entries.length) await save();
-    if (!page.hasMore) break;
-  }
+  if (h.pending.length) await catchUp();
   if (h.cursor !== '1' && h.confirmed !== h.cursor) {
     const seq = BigInt(h.cursor);
     const ack = await rpc.advanceCursor({ groupId, seq }, { headers });
