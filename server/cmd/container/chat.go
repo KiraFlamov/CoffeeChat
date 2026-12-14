@@ -9,6 +9,7 @@ import (
 
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/core"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/httpapi"
+	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/transport/yc"
 )
 
 func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Handler {
@@ -18,6 +19,8 @@ func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Hand
 	mux := http.NewServeMux()
 	mux.Handle(httpapi.NewAuthHandler(auth, origin))
 	mux.Handle(httpapi.NewDirectoryHandler(auth, origin))
+	connections := yc.New()
+	mux.Handle(httpapi.NewJournalHandler(auth, origin, connections))
 	mux.HandleFunc("/ws/chat", func(w http.ResponseWriter, r *http.Request) {
 		serveChatEvent(w, r, auth, origin)
 	})

@@ -10,7 +10,7 @@ export const copy = {
       'Ждём одобрения',
       'Передайте заявку администратору и сверьте отпечаток по доверенному каналу. После одобрения вход произойдёт автоматически.',
     ],
-    connected: ['Вы на связи', 'Устройство подтверждено. Соединение с сервером установлено.'],
+    connected: ['Вы на связи', 'Устройство подтверждено. Переписка защищена сквозным шифрованием.'],
     expired: [
       'Заявка истекла',
       'Начните заново. Если срок приглашения прошёл, запросите новое у администратора.',
@@ -66,7 +66,7 @@ export const copy = {
       'Awaiting approval',
       'Send the request to your administrator and compare the fingerprint over a trusted channel. You’ll sign in automatically after approval.',
     ],
-    connected: ['You’re online', 'Your device is approved and connected to the server.'],
+    connected: ['You’re online', 'Device approved. Messages are end-to-end encrypted.'],
     expired: [
       'Request expired',
       'Start over. Ask the administrator for a new invitation if yours has expired.',

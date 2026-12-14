@@ -253,3 +253,46 @@
 .entry .chats h2 {
   margin: 16px 0;
 }
+.entry .messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  height: clamp(210px, 34svh, 440px);
+  margin: 18px 0;
+  padding: 14px;
+  border-radius: 18px;
+  background: #f6eee5;
+}
+.messages > div {
+  max-width: 87%;
+  padding: 10px 15px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.messages small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.86;
+}
+.messages .mine {
+  align-self: flex-end;
+  background: #77432e;
+  color: white;
+  border-radius: 17px 17px 4px 17px;
+}
+.messages .theirs {
+  align-self: flex-start;
+  background: white;
+  color: #40271e;
+  border-radius: 17px 17px 17px 4px;
+}
+.entry .conversation textarea {
+  font: inherit;
+  min-height: 74px;
+}
+.entry .conversation .primary {
+  margin-top: 10px;
+}

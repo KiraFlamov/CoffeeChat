@@ -19,6 +19,7 @@ export interface PackageKeys {
   expires: number;
 }
 export interface Chat {
+  history?: import('./journal').History;
   peer: string;
   group: string;
   state: string;
@@ -196,4 +197,58 @@ export async function accept(
     privateKeys: read(m.privateKeyPackageDecoder, decode(keys.secret)),
   });
   return saved(state, me, peer, item.groupId, item.packageRef);
+}
+
+// Участники были проверены при создании/приёме Welcome. Для этой эпохи
+// повторно берём ключ собеседника из сохранённого дерева, не из конверта.
+export async function messaging(d: Identity, chat: Chat) {
+  const state = restore(chat);
+  const me = self(d);
+  const other = m
+    .getGroupMembers(state)
+    .find((n) => 'identity' in n.credential && hex(n.credential.identity) === chat.peer);
+  if (
+    !other ||
+    !('identity' in other.credential) ||
+    !matches(m.getOwnLeafNode(state).credential, m.getOwnLeafNode(state).signaturePublicKey, me) ||
+    hex(state.groupContext.groupId) !== chat.group ||
+    state.groupContext.epoch !== 1n
+  )
+    throw Error('invalid');
+  const peer = { ...me, deviceId: other.credential.identity, mlsKey: other.signaturePublicKey };
+  const ctx = context(await suite(), me, peer);
+  function advance(next: m.ClientState) {
+    chat.state = encode(m.encode(m.clientStateEncoder, next));
+  }
+  return {
+    async seal(message: Uint8Array, id: Uint8Array) {
+      const result = await m.createApplicationMessage({
+        context: ctx,
+        state,
+        message,
+        authenticatedData: id,
+      });
+      const data = m.encode(m.mlsMessageEncoder, result.message);
+      advance(result.newState);
+      return data;
+    },
+    async open(data: Uint8Array, id: Uint8Array) {
+      const message = read(m.mlsMessageDecoder, data);
+      if (
+        message.version !== m.protocolVersions.mls10 ||
+        message.wireformat !== m.wireformats.mls_private_message ||
+        message.privateMessage.epoch !== 1n ||
+        hex(message.privateMessage.groupId) !== chat.group ||
+        message.privateMessage.contentType !== m.contentTypes.application
+      )
+        throw Error('invalid');
+      const result = await m.processMessage({ context: ctx, state, message });
+      if (result.kind !== 'applicationMessage' || hex(result.aad) !== hex(id))
+        throw Error('invalid');
+      const leaf = m.getLeafNodeAt(state, result.senderLeafIndex);
+      if (!matches(leaf.credential, leaf.signaturePublicKey, peer)) throw Error('invalid');
+      advance(result.newState);
+      return result.message;
+    },
+  };
 }

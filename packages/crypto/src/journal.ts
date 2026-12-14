@@ -1,0 +1,134 @@
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import {
+  JournalService,
+  EntryKind,
+  EnvelopeSchema,
+  type JournalEntry,
+} from '@coffeechat/proto/coffeechat/v1/journal_pb';
+import { createClient } from '@connectrpc/connect';
+import { createConnectTransport } from '@connectrpc/connect-web';
+import { messaging, self, type Chat } from './direct';
+import { id } from './directory';
+import { encode, decode, hex } from './protocol';
+import type { Identity } from './vault';
+
+interface Line {
+  key: string;
+  text: string;
+  mine: boolean;
+}
+export interface History {
+  cursor: string;
+  confirmed?: string;
+  lines: Line[];
+  pending: (Line & { frame: string })[];
+}
+
+function history(chat: Chat): History {
+  return (chat.history ??= { cursor: '1', lines: [], pending: [] });
+}
+
+export function preview(chat: Chat) {
+  const h = history(chat);
+  return {
+    group: chat.group,
+    peer: chat.peer,
+    lines: [
+      ...h.lines.map((l) => ({ ...l, pending: false })),
+      ...h.pending.map(({ key, text, mine }) => ({ key, text, mine, pending: true })),
+    ],
+  };
+}
+
+export async function enqueue(d: Identity, chat: Chat, text: string) {
+  const bytes = new TextEncoder().encode(text);
+  if (!text.trim() || bytes.length > 4096) throw Error('invalid');
+  const messageId = crypto.getRandomValues(new Uint8Array(16));
+  const mlsMessage = await (await messaging(d, chat)).seal(bytes, messageId);
+  const envelope = create(EnvelopeSchema, {
+    groupId: id(chat.group),
+    senderDevice: self(d).deviceId,
+    messageId,
+    epoch: 1n,
+    kind: EntryKind.APPLICATION,
+    mlsMessage,
+  });
+  history(chat).pending.push({
+    key: hex(messageId),
+    text,
+    mine: true,
+    frame: encode(toBinary(EnvelopeSchema, envelope)),
+  });
+}
+
+export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
+  const h = history(chat);
+  const e = entry.envelope;
+  if (
+    entry.seq !== BigInt(h.cursor) + 1n ||
+    !e ||
+    hex(e.groupId) !== chat.group ||
+    e.messageId.length !== 16 ||
+    e.kind !== EntryKind.APPLICATION ||
+    e.epoch !== 1n
+  )
+    throw Error('invalid');
+  const key = hex(e.messageId);
+  if (h.lines.some((l) => l.key === key)) throw Error('invalid');
+  if (hex(e.senderDevice) === hex(self(d).deviceId)) {
+    const first = h.pending[0];
+    if (!first || first.frame !== encode(toBinary(EnvelopeSchema, e))) throw Error('invalid');
+    h.lines.push({ key, text: first.text, mine: true });
+    h.pending.shift();
+  } else {
+    if (hex(e.senderDevice) !== chat.peer) throw Error('invalid');
+    const bytes = await (await messaging(d, chat)).open(e.mlsMessage, e.messageId);
+    if (bytes.length > 4096) throw Error('invalid');
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (!text.trim()) throw Error('invalid');
+    h.lines.push({ key, text, mine: false });
+  }
+  h.cursor = entry.seq.toString();
+}
+
+export async function exchange(
+  d: Identity,
+  chat: Chat,
+  apiUrl: string,
+  headers: { Authorization: string },
+  save: () => Promise<void>,
+) {
+  const rpc = createClient(
+    JournalService,
+    createConnectTransport({ baseUrl: apiUrl, useBinaryFormat: true, defaultTimeoutMs: 8000 }),
+  );
+  const h = history(chat),
+    groupId = id(chat.group);
+  // Снимаем запись с очереди только при чтении того же конверта из журнала.
+  // До этого повторы отправляют уже сохранённые байты, не двигая MLS повторно.
+  for (const item of h.pending) {
+    const envelope = fromBinary(EnvelopeSchema, decode(item.frame));
+    const { ack } = await rpc.sendMessage({ envelope }, { headers });
+    if (
+      !ack ||
+      hex(ack.groupId) !== chat.group ||
+      hex(ack.messageId) !== item.key ||
+      ack.seq <= BigInt(h.cursor)
+    )
+      throw Error('invalid');
+  }
+  for (;;) {
+    const page = await rpc.readJournal({ groupId, afterSeq: BigInt(h.cursor) }, { headers });
+    if (!page.entries.length && page.hasMore) throw Error('invalid');
+    for (const entry of page.entries) await receive(d, chat, entry);
+    if (page.entries.length) await save();
+    if (!page.hasMore) break;
+  }
+  if (h.cursor !== '1' && h.confirmed !== h.cursor) {
+    const seq = BigInt(h.cursor);
+    const ack = await rpc.advanceCursor({ groupId, seq }, { headers });
+    if (ack.seq < seq) throw Error('invalid');
+    h.confirmed = h.cursor;
+    await save();
+  }
+}

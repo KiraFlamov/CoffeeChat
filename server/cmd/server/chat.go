@@ -10,6 +10,7 @@ import (
 
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/core"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/httpapi"
+	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/transport/hub"
 )
 
 func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Handler {
@@ -19,14 +20,16 @@ func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Hand
 	mux := http.NewServeMux()
 	mux.Handle(httpapi.NewAuthHandler(auth, origin))
 	mux.Handle(httpapi.NewDirectoryHandler(auth, origin))
+	connections := hub.New()
+	mux.Handle(httpapi.NewJournalHandler(auth, origin, connections))
 	mux.HandleFunc("GET /ws/chat", func(w http.ResponseWriter, r *http.Request) {
-		serveChat(w, r, auth, origin)
+		serveChat(w, r, auth, origin, connections)
 	})
 	mux.Handle("/", base)
 	return mux
 }
 
-func serveChat(w http.ResponseWriter, r *http.Request, auth *core.Auth, origin string) {
+func serveChat(w http.ResponseWriter, r *http.Request, auth *core.Auth, origin string, connections *hub.Hub) {
 	if !httpapi.HasOrigin(r, origin) {
 		http.Error(w, "origin forbidden", http.StatusForbidden)
 		return
@@ -69,7 +72,8 @@ func serveChat(w http.ResponseWriter, r *http.Request, auth *core.Auth, origin s
 	if err != nil {
 		return
 	}
-	// Доставка сообщений появится позже. Клиент может дождаться ответа и закрыть сокет.
+	connections.Register(id, func(ctx context.Context, data []byte) error { return conn.Write(ctx, websocket.MessageBinary, data) })
+	defer connections.Unregister(id)
 	if _, _, err := conn.Read(ctx); err == nil {
 		_ = conn.Close(websocket.StatusUnsupportedData, "chat frames unavailable")
 	}

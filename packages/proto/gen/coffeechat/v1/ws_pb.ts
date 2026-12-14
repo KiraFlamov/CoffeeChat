@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coffeechat/v1/ws.proto.
  */
 export const file_coffeechat_v1_ws: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2ZmZWVjaGF0L3YxL3dzLnByb3RvEg1jb2ZmZWVjaGF0LnYxInIKC0NsaWVudEZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABIzCgxhdXRoZW50aWNhdGUYAiABKAsyGy5jb2ZmZWVjaGF0LnYxLkF1dGhlbnRpY2F0ZUgAQgkKB3BheWxvYWQimwEKC1NlcnZlckZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABI1Cg1hdXRoZW50aWNhdGVkGAIgASgLMhwuY29mZmVlY2hhdC52MS5BdXRoZW50aWNhdGVkSAASJQoFZXJyb3IYDyABKAsyFC5jb2ZmZWVjaGF0LnYxLkVycm9ySABCCQoHcGF5bG9hZCIeCgxBdXRoZW50aWNhdGUSDgoGdGlja2V0GAEgASgMIj8KDUF1dGhlbnRpY2F0ZWQSLgoKZXhwaXJlc19hdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiKwoERWNobxINCgVub25jZRgBIAEoDBIUCgx2aWFfc2VuZF9hcGkYAiABKAgiJgoFRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJQsABChFjb20uY29mZmVlY2hhdC52MUIHV3NQcm90b1ABWk1naXQuc291cmNlY3JhZnQuZGV2L2RyZmxhbW92L2NvZmZlZWNoYXQvc2VydmVyL2dlbi9jb2ZmZWVjaGF0L3YxO2NvZmZlZWNoYXR2MaICA0NYWKoCDUNvZmZlZWNoYXQuVjHKAg1Db2ZmZWVjaGF0XFYx4gIZQ29mZmVlY2hhdFxWMVxHUEJNZXRhZGF0YeoCDkNvZmZlZWNoYXQ6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2ZmZWVjaGF0L3YxL3dzLnByb3RvEg1jb2ZmZWVjaGF0LnYxInIKC0NsaWVudEZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABIzCgxhdXRoZW50aWNhdGUYAiABKAsyGy5jb2ZmZWVjaGF0LnYxLkF1dGhlbnRpY2F0ZUgAQgkKB3BheWxvYWQi1QEKC1NlcnZlckZyYW1lEiMKBGVjaG8YASABKAsyEy5jb2ZmZWVjaGF0LnYxLkVjaG9IABI1Cg1hdXRoZW50aWNhdGVkGAIgASgLMhwuY29mZmVlY2hhdC52MS5BdXRoZW50aWNhdGVkSAASOAoPam91cm5hbF9jaGFuZ2VkGAMgASgLMh0uY29mZmVlY2hhdC52MS5Kb3VybmFsQ2hhbmdlZEgAEiUKBWVycm9yGA8gASgLMhQuY29mZmVlY2hhdC52MS5FcnJvckgAQgkKB3BheWxvYWQiHgoMQXV0aGVudGljYXRlEg4KBnRpY2tldBgBIAEoDCI/Cg1BdXRoZW50aWNhdGVkEi4KCmV4cGlyZXNfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIisKBEVjaG8SDQoFbm9uY2UYASABKAwSFAoMdmlhX3NlbmRfYXBpGAIgASgIIiYKBUVycm9yEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCSIQCg5Kb3VybmFsQ2hhbmdlZELAAQoRY29tLmNvZmZlZWNoYXQudjFCB1dzUHJvdG9QAVpNZ2l0LnNvdXJjZWNyYWZ0LmRldi9kcmZsYW1vdi9jb2ZmZWVjaGF0L3NlcnZlci9nZW4vY29mZmVlY2hhdC92MTtjb2ZmZWVjaGF0djGiAgNDWFiqAg1Db2ZmZWVjaGF0LlYxygINQ29mZmVlY2hhdFxWMeICGUNvZmZlZWNoYXRcVjFcR1BCTWV0YWRhdGHqAg5Db2ZmZWVjaGF0OjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * Кадр от клиента к серверу. Один двоичный кадр WebSocket = один ClientFrame.
@@ -66,6 +66,12 @@ export type ServerFrame = Message<"coffeechat.v1.ServerFrame"> & {
      */
     value: Authenticated;
     case: "authenticated";
+  } | {
+    /**
+     * @generated from field: coffeechat.v1.JournalChanged journal_changed = 3;
+     */
+    value: JournalChanged;
+    case: "journalChanged";
   } | {
     /**
      * @generated from field: coffeechat.v1.Error error = 15;
@@ -180,4 +186,19 @@ export type Error = Message<"coffeechat.v1.Error"> & {
  */
 export const ErrorSchema: GenMessage<Error> = /*@__PURE__*/
   messageDesc(file_coffeechat_v1_ws, 5);
+
+/**
+ * Сигнал перечитать журнал. Данные выдаются по авторизованному RPC.
+ *
+ * @generated from message coffeechat.v1.JournalChanged
+ */
+export type JournalChanged = Message<"coffeechat.v1.JournalChanged"> & {
+};
+
+/**
+ * Describes the message coffeechat.v1.JournalChanged.
+ * Use `create(JournalChangedSchema)` to create a new message.
+ */
+export const JournalChangedSchema: GenMessage<JournalChanged> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_ws, 6);
 

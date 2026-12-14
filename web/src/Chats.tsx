@@ -1,3 +1,4 @@
+import { Conversation, useMessages } from './Conversation';
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import type { CryptoWorker } from '@coffeechat/crypto';
 
@@ -42,6 +43,9 @@ export function Chats({
   device: string;
 }) {
   const t = labels[lang];
+  const { threads, send, reload, network } = useMessages(worker);
+  const [selected, select] = useState('');
+  const current = threads.find((c) => c.group === selected);
   const [result, setResult] = useState<Status>();
   const [peer, setPeer] = useState('');
   const [busy, setBusy] = useState(true);
@@ -56,6 +60,7 @@ export function Chats({
       try {
         const next = await w.api.syncChats(target);
         setResult(next);
+        reload();
         if (target && !next.unavailable) setPeer('');
       } catch {
         setFailed(true);
@@ -63,11 +68,37 @@ export function Chats({
         setBusy(false);
       }
     },
-    [worker],
+    [worker, reload],
   );
   useEffect(() => {
     void sync();
   }, [sync]);
+  const offline = network === 'offline';
+  useEffect(() => {
+    if (!offline && failed && !result && network === 'online') {
+      const retry = setTimeout(() => void sync(), 10000);
+      return () => clearTimeout(retry);
+    }
+  }, [failed, offline, result, network, sync]);
+  const notice = offline
+    ? lang === 'ru'
+      ? 'Нет сети. Сообщения сохранятся на устройстве.'
+      : 'Offline. Messages will stay on this device.'
+    : network === 'error'
+      ? t.error
+      : '';
+  if (current)
+    return (
+      <Conversation
+        key={current.group}
+        thread={current}
+        lang={lang}
+        send={send}
+        back={() => select('')}
+        notice={notice}
+        retry={reload}
+      />
+    );
   const valid = /^[0-9a-f]{32}$/.test(peer) && peer !== device;
   return (
     <section className="chats">
@@ -84,6 +115,7 @@ export function Chats({
         {copied ? t.copied : t.copy}
       </button>
       <h2>{t.title}</h2>
+      {notice && <p role="status">{notice}</p>}
       <label>
         {t.peer}
         <input
@@ -103,7 +135,7 @@ export function Chats({
       <button
         type="button"
         className="primary"
-        disabled={busy || !valid}
+        disabled={offline || busy || !valid}
         onClick={() => void sync(peer)}
       >
         {t.create}
@@ -114,7 +146,7 @@ export function Chats({
       <div aria-live="polite">
         {busy ? (
           t.waiting
-        ) : failed ? (
+        ) : failed && !offline ? (
           <p role="alert">{t.error}</p>
         ) : (
           result && (
@@ -125,14 +157,27 @@ export function Chats({
             </div>
           )
         )}
-        {result?.chats.map((c) => (
-          <article key={c.group}>
-            <strong>{t.peer}</strong>
-            <code>{c.peer}</code>
-            <strong>{t.group}</strong>
-            <code data-testid="group">{c.group}</code>
-          </article>
-        ))}
+        {(threads.length >= (result?.chats.length ?? 0) ? threads : (result?.chats ?? [])).map(
+          (c) => (
+            <article key={c.group}>
+              <strong>{t.peer}</strong>
+              <code>{c.peer}</code>
+              <strong>{t.group}</strong>
+              <code data-testid="group">{c.group}</code>
+              <button
+                type="button"
+                className="textButton"
+                data-testid="open-chat"
+                onClick={() => {
+                  select(c.group);
+                  reload();
+                }}
+              >
+                {lang === 'ru' ? 'Открыть чат →' : 'Open chat →'}
+              </button>
+            </article>
+          ),
+        )}
       </div>
     </section>
   );

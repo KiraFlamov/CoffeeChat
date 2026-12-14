@@ -1,0 +1,62 @@
+syntax = "proto3";
+package coffeechat.v1;
+
+enum EntryKind {
+  ENTRY_KIND_UNSPECIFIED = 0;
+  ENTRY_KIND_APPLICATION = 1;
+  ENTRY_KIND_COMMIT = 2;
+}
+
+message Envelope {
+  bytes group_id = 1; // ID для маршрутизации и выбора журнала.
+  bytes message_id = 2; // Стабильный ID операции для повторной отправки.
+  bytes sender_device = 3; // ID устройства, сверяется с сессией.
+  uint64 epoch = 4; // Исходная эпоха сообщения или commit.
+  EntryKind kind = 5; // Вид записи для серверной проверки эпохи.
+  bytes mls_message = 6; // Сериализованный MLS-кадр.
+}
+
+message JournalEntry {
+  uint64 seq = 1; // Номер, выделенный сервером, начиная с 1.
+  Envelope envelope = 2; // Оригинальная запись журнала.
+}
+
+message SendAck {
+  bytes group_id = 1; // Журнал, в который записано сообщение.
+  bytes message_id = 2; // ID подтверждённой операции.
+  uint64 seq = 3; // При повторе возвращается тот же номер.
+}
+
+message ReadJournalRequest {
+  bytes group_id = 1; // Журнал, доступный устройству.
+  uint64 after_seq = 2; // Последняя непрерывно сохранённая запись.
+  uint32 limit = 3; // Максимум записей, дополнительно ограничен сервером.
+}
+
+message ReadJournalResponse {
+  repeated JournalEntry entries = 1; // По возрастанию seq, без пропусков.
+  bool has_more = 2; // Есть следующая страница.
+}
+
+service JournalService {
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc ReadJournal(ReadJournalRequest) returns (ReadJournalResponse);
+  rpc AdvanceCursor(AdvanceCursorRequest) returns (AdvanceCursorResponse);
+}
+
+message SendMessageRequest {
+  Envelope envelope = 1;
+}
+
+message SendMessageResponse {
+  SendAck ack = 1;
+}
+
+message AdvanceCursorRequest {
+  bytes group_id = 1;
+  uint64 seq = 2;
+}
+
+message AdvanceCursorResponse {
+  uint64 seq = 1;
+}
