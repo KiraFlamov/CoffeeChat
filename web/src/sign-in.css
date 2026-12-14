@@ -235,3 +235,21 @@
     display: none;
   }
 }
+.entry .chats input {
+  font: 14px/1.6 monospace;
+  letter-spacing: normal;
+}
+.entry .chats article {
+  border-top: 1px solid #ddcdbf;
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.entry .chats strong {
+  margin-top: 8px;
+}
+.entry .chats {
+  color: #705b51;
+}
+.entry .chats h2 {
+  margin: 16px 0;
+}

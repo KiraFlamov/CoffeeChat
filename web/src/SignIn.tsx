@@ -1,3 +1,4 @@
+import { Chats } from './Chats';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   startCryptoWorker,
@@ -323,7 +324,8 @@ export function SignIn({ config }: { config: AuthConfig }) {
           {view.step === 'connected' && (
             <>
               <strong>{t.device}</strong>
-              <code>{view.device}</code>
+              <code data-testid="device">{view.device}</code>
+              <Chats worker={worker} lang={lang} device={view.device} />
             </>
           )}
           {issue && <p role="alert">{t.errors[issue]}</p>}

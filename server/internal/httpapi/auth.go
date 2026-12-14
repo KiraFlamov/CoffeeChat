@@ -15,7 +15,10 @@ import (
 
 func NewAuthHandler(auth *core.Auth, origin string) (string, http.Handler) {
 	path, next := coffeechatv1connect.NewAuthServiceHandler(authHandler{auth}, connect.WithReadMaxBytes(4096))
-	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return path, withOrigin(next, origin)
+}
+func withOrigin(next http.Handler, origin string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Origin")
 		if !HasOrigin(r, origin) {
 			http.Error(w, "origin forbidden", http.StatusForbidden)

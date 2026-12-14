@@ -1,0 +1,199 @@
+import { fromJsonString } from '@bufbuild/protobuf';
+import {
+  DeviceBindingSchema,
+  type DeviceBinding,
+  type ApprovedDevice,
+} from '@coffeechat/proto/coffeechat/v1/auth_pb';
+import type {
+  PublicKeyPackage,
+  PendingWelcome,
+} from '@coffeechat/proto/coffeechat/v1/directory_pb';
+import * as m from 'ts-mls';
+import { bindingBytes, decode, encode, hex, verifyApproval } from './protocol';
+import type { Identity } from './vault';
+
+export interface PackageKeys {
+  ref: string;
+  data: string;
+  secret: string;
+  expires: number;
+}
+export interface Chat {
+  peer: string;
+  group: string;
+  state: string;
+  ref: string;
+}
+export interface Outgoing {
+  peer: string;
+  request: string;
+  prepared?: { chat: Chat; commit: string; welcome: string };
+}
+export interface DirectData {
+  packages: PackageKeys[];
+  chats: Chat[];
+  outgoing?: Outgoing;
+}
+
+export const suite = () => m.getCiphersuiteImpl('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519');
+export const self = (identity: Identity) => fromJsonString(DeviceBindingSchema, identity.binding);
+function read<T>(decoder: m.Decoder<T>, data: Uint8Array) {
+  const result = decoder(data, 0);
+  if (!result || result[1] !== data.length) throw Error('invalid');
+  return result[0];
+}
+function matches(credential: m.Credential, key: Uint8Array, b: DeviceBinding) {
+  return (
+    'identity' in credential &&
+    credential.credentialType === m.defaultCredentialTypes.basic &&
+    hex(credential.identity) === hex(b.deviceId) &&
+    hex(key) === hex(b.mlsKey)
+  );
+}
+function context(
+  cipherSuite: m.CiphersuiteImpl,
+  me: DeviceBinding,
+  peer: DeviceBinding,
+): m.MlsContext {
+  if (hex(me.deviceId) === hex(peer.deviceId) || hex(me.mlsKey) === hex(peer.mlsKey))
+    throw Error('invalid');
+  return {
+    cipherSuite,
+    authService: {
+      batchSize: 2,
+      async validateCredentialBatch(batches) {
+        return batches.every((batch) =>
+          batch.every((c) =>
+            [me, peer].some((b) => matches(c.credential, c.signaturePublicKey, b)),
+          ),
+        )
+          ? { kind: 'ok' }
+          : { kind: 'error', error: 'Unverified device' };
+      },
+    },
+    clientConfig: {
+      keyRetentionConfig: m.defaultKeyRetentionConfig,
+      keyPackageEqualityConfig: m.defaultKeyPackageEqualityConfig,
+      paddingConfig: m.defaultPaddingConfig,
+      lifetimeConfig: { ...m.defaultLifetimeConfig, validateLifetimeOnReceive: true },
+    },
+  };
+}
+export async function verifiedPeer(
+  device: ApprovedDevice | undefined,
+  admin: string,
+  fp: Uint8Array,
+) {
+  const b = device?.binding;
+  if (!b || !device) throw Error('invalid');
+  await verifyApproval(admin, encode(device.adminSignature), bindingBytes(fp, b));
+  return b;
+}
+async function fresh(d: Identity, cs: m.CiphersuiteImpl) {
+  const me = self(d);
+  if (!d.mls.d || d.mls.x !== encode(me.mlsKey)) throw Error('invalid');
+  return m.generateKeyPackageWithKey({
+    cipherSuite: cs,
+    credential: { credentialType: m.defaultCredentialTypes.basic, identity: me.deviceId },
+    signatureKeyPair: { signKey: decode(d.mls.d), publicKey: me.mlsKey },
+  });
+}
+export async function generatePackage(d: Identity, cs: m.CiphersuiteImpl): Promise<PackageKeys> {
+  const { publicPackage: p, privatePackage: secret } = await fresh(d, cs);
+  return {
+    ref: encode(await m.makeKeyPackageRef(p, cs.hash)),
+    data: encode(m.encode(m.keyPackageEncoder, p)),
+    secret: encode(m.encode(m.privateKeyPackageEncoder, secret)),
+    expires: Number(p.leafNode.lifetime.notAfter),
+  };
+}
+export function restore(chat: Chat) {
+  return read(m.clientStateDecoder, decode(chat.state));
+}
+function saved(
+  state: m.ClientState,
+  me: DeviceBinding,
+  peer: DeviceBinding,
+  groupId: Uint8Array,
+  ref: Uint8Array,
+): Chat {
+  const members = m.getGroupMembers(state);
+  const own = m.getOwnLeafNode(state);
+  if (
+    state.groupActiveState.kind !== 'active' ||
+    state.groupContext.epoch !== 1n ||
+    state.groupContext.cipherSuite !== 1 ||
+    groupId.length !== 16 ||
+    hex(state.groupContext.groupId) !== hex(groupId) ||
+    members.length !== 2 ||
+    !matches(own.credential, own.signaturePublicKey, me) ||
+    !members.some((member) => matches(member.credential, member.signaturePublicKey, peer))
+  )
+    throw Error('invalid');
+  return {
+    peer: hex(peer.deviceId),
+    group: hex(groupId),
+    ref: encode(ref),
+    state: encode(m.encode(m.clientStateEncoder, state)),
+  };
+}
+
+export async function initiate(d: Identity, peer: DeviceBinding, p: PublicKeyPackage) {
+  const cs = await suite(),
+    me = self(d),
+    ctx = context(cs, me, peer);
+  const kp = read(m.keyPackageDecoder, p.data);
+  if (
+    !matches(kp.leafNode.credential, kp.leafNode.signaturePublicKey, peer) ||
+    kp.leafNode.lifetime.notAfter !== p.expiresUnix ||
+    encode(await m.makeKeyPackageRef(kp, cs.hash)) !== encode(p.packageRef)
+  )
+    throw Error('invalid');
+  const groupId = crypto.getRandomValues(new Uint8Array(16));
+  const creator = await fresh(d, cs);
+  const state = await m.createGroup({
+    context: ctx,
+    groupId,
+    keyPackage: creator.publicPackage,
+    privateKeyPackage: creator.privatePackage,
+  });
+  const add = await m.processKeyPackage({ context: ctx, state, keyPackage: kp });
+  const result = await m.createCommit({
+    context: ctx,
+    state,
+    extraProposals: [add],
+    ratchetTreeExtension: true,
+  });
+  if (!result.welcome) throw Error('invalid');
+  return {
+    chat: saved(result.newState, me, peer, groupId, p.packageRef),
+    commit: encode(m.encode(m.mlsMessageEncoder, result.commit)),
+    welcome: encode(m.encode(m.mlsMessageEncoder, result.welcome)),
+  };
+}
+
+export async function accept(
+  d: Identity,
+  peer: DeviceBinding,
+  item: PendingWelcome,
+  keys: PackageKeys,
+) {
+  const message = read(m.mlsMessageDecoder, item.welcome);
+  if (
+    message.wireformat !== m.wireformats.mls_welcome ||
+    message.version !== m.protocolVersions.mls10 ||
+    message.welcome.secrets.length !== 1 ||
+    keys.ref !== encode(item.packageRef) ||
+    keys.ref !== encode(message.welcome.secrets[0]?.newMember ?? new Uint8Array())
+  )
+    throw Error('invalid');
+  const me = self(d),
+    cs = await suite();
+  const state = await m.joinGroup({
+    context: context(cs, me, peer),
+    welcome: message.welcome,
+    keyPackage: read(m.keyPackageDecoder, decode(keys.data)),
+    privateKeys: read(m.privateKeyPackageDecoder, decode(keys.secret)),
+  });
+  return saved(state, me, peer, item.groupId, item.packageRef);
+}
