@@ -33,6 +33,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// JournalServiceCheckJournalsProcedure is the fully-qualified name of the JournalService's
+	// CheckJournals RPC.
+	JournalServiceCheckJournalsProcedure = "/coffeechat.v1.JournalService/CheckJournals"
 	// JournalServiceSendMessageProcedure is the fully-qualified name of the JournalService's
 	// SendMessage RPC.
 	JournalServiceSendMessageProcedure = "/coffeechat.v1.JournalService/SendMessage"
@@ -46,6 +49,7 @@ const (
 
 // JournalServiceClient is a client for the coffeechat.v1.JournalService service.
 type JournalServiceClient interface {
+	CheckJournals(context.Context, *connect.Request[v1.CheckJournalsRequest]) (*connect.Response[v1.CheckJournalsResponse], error)
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
 	ReadJournal(context.Context, *connect.Request[v1.ReadJournalRequest]) (*connect.Response[v1.ReadJournalResponse], error)
 	AdvanceCursor(context.Context, *connect.Request[v1.AdvanceCursorRequest]) (*connect.Response[v1.AdvanceCursorResponse], error)
@@ -62,6 +66,12 @@ func NewJournalServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 	baseURL = strings.TrimRight(baseURL, "/")
 	journalServiceMethods := v1.File_coffeechat_v1_journal_proto.Services().ByName("JournalService").Methods()
 	return &journalServiceClient{
+		checkJournals: connect.NewClient[v1.CheckJournalsRequest, v1.CheckJournalsResponse](
+			httpClient,
+			baseURL+JournalServiceCheckJournalsProcedure,
+			connect.WithSchema(journalServiceMethods.ByName("CheckJournals")),
+			connect.WithClientOptions(opts...),
+		),
 		sendMessage: connect.NewClient[v1.SendMessageRequest, v1.SendMessageResponse](
 			httpClient,
 			baseURL+JournalServiceSendMessageProcedure,
@@ -85,9 +95,15 @@ func NewJournalServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // journalServiceClient implements JournalServiceClient.
 type journalServiceClient struct {
+	checkJournals *connect.Client[v1.CheckJournalsRequest, v1.CheckJournalsResponse]
 	sendMessage   *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
 	readJournal   *connect.Client[v1.ReadJournalRequest, v1.ReadJournalResponse]
 	advanceCursor *connect.Client[v1.AdvanceCursorRequest, v1.AdvanceCursorResponse]
+}
+
+// CheckJournals calls coffeechat.v1.JournalService.CheckJournals.
+func (c *journalServiceClient) CheckJournals(ctx context.Context, req *connect.Request[v1.CheckJournalsRequest]) (*connect.Response[v1.CheckJournalsResponse], error) {
+	return c.checkJournals.CallUnary(ctx, req)
 }
 
 // SendMessage calls coffeechat.v1.JournalService.SendMessage.
@@ -107,6 +123,7 @@ func (c *journalServiceClient) AdvanceCursor(ctx context.Context, req *connect.R
 
 // JournalServiceHandler is an implementation of the coffeechat.v1.JournalService service.
 type JournalServiceHandler interface {
+	CheckJournals(context.Context, *connect.Request[v1.CheckJournalsRequest]) (*connect.Response[v1.CheckJournalsResponse], error)
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
 	ReadJournal(context.Context, *connect.Request[v1.ReadJournalRequest]) (*connect.Response[v1.ReadJournalResponse], error)
 	AdvanceCursor(context.Context, *connect.Request[v1.AdvanceCursorRequest]) (*connect.Response[v1.AdvanceCursorResponse], error)
@@ -119,6 +136,12 @@ type JournalServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewJournalServiceHandler(svc JournalServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	journalServiceMethods := v1.File_coffeechat_v1_journal_proto.Services().ByName("JournalService").Methods()
+	journalServiceCheckJournalsHandler := connect.NewUnaryHandler(
+		JournalServiceCheckJournalsProcedure,
+		svc.CheckJournals,
+		connect.WithSchema(journalServiceMethods.ByName("CheckJournals")),
+		connect.WithHandlerOptions(opts...),
+	)
 	journalServiceSendMessageHandler := connect.NewUnaryHandler(
 		JournalServiceSendMessageProcedure,
 		svc.SendMessage,
@@ -139,6 +162,8 @@ func NewJournalServiceHandler(svc JournalServiceHandler, opts ...connect.Handler
 	)
 	return "/coffeechat.v1.JournalService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case JournalServiceCheckJournalsProcedure:
+			journalServiceCheckJournalsHandler.ServeHTTP(w, r)
 		case JournalServiceSendMessageProcedure:
 			journalServiceSendMessageHandler.ServeHTTP(w, r)
 		case JournalServiceReadJournalProcedure:
@@ -153,6 +178,10 @@ func NewJournalServiceHandler(svc JournalServiceHandler, opts ...connect.Handler
 
 // UnimplementedJournalServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedJournalServiceHandler struct{}
+
+func (UnimplementedJournalServiceHandler) CheckJournals(context.Context, *connect.Request[v1.CheckJournalsRequest]) (*connect.Response[v1.CheckJournalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("coffeechat.v1.JournalService.CheckJournals is not implemented"))
+}
 
 func (UnimplementedJournalServiceHandler) SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("coffeechat.v1.JournalService.SendMessage is not implemented"))

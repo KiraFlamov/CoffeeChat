@@ -28,6 +28,13 @@ func (h journalHandler) SendMessage(ctx context.Context, req *connect.Request[v1
 	}
 	return authResponse(h.auth.SendMessage(ctx, token, req.Msg, h.transport))
 }
+func (h journalHandler) CheckJournals(ctx context.Context, req *connect.Request[v1.CheckJournalsRequest]) (*connect.Response[v1.CheckJournalsResponse], error) {
+	token, err := bearer(req.Header())
+	if err != nil {
+		return authResponse[v1.CheckJournalsResponse](nil, err)
+	}
+	return authResponse(h.auth.CheckJournals(ctx, token, req.Msg))
+}
 func (h journalHandler) ReadJournal(ctx context.Context, req *connect.Request[v1.ReadJournalRequest]) (*connect.Response[v1.ReadJournalResponse], error) {
 	token, err := bearer(req.Header())
 	if err != nil {

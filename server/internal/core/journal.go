@@ -132,6 +132,31 @@ func (a *Auth) notify(parent context.Context, peer []byte, transport port.Transp
 	}
 }
 
+func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJournalsRequest) (*v1.CheckJournalsResponse, error) {
+	groups := r.GetGroupIds()
+	if len(groups) == 0 || len(groups) > 12 {
+		return nil, ErrAuthInvalid
+	}
+	seen := make(map[string]bool, len(groups))
+	for _, group := range groups {
+		if len(group) != authIDSize || seen[string(group)] {
+			return nil, ErrAuthInvalid
+		}
+		seen[string(group)] = true
+	}
+	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.CheckJournalsResponse, error) {
+		out := &v1.CheckJournalsResponse{LastSeqs: make([]uint64, len(groups))}
+		for i, group := range groups {
+			g, _, err := member(ctx, tx, group, id)
+			if err != nil {
+				return nil, err
+			}
+			out.LastSeqs[i] = g.NextSeq - 1
+		}
+		return out, nil
+	})
+}
+
 func (a *Auth) ReadJournal(ctx context.Context, token []byte, r *v1.ReadJournalRequest) (*v1.ReadJournalResponse, error) {
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.ReadJournalResponse, error) {
 		g, _, err := member(ctx, tx, r.GetGroupId(), id)

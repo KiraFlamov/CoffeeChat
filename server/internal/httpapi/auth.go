@@ -20,12 +20,13 @@ func NewAuthHandler(auth *core.Auth, origin string) (string, http.Handler) {
 func withOrigin(next http.Handler, origin string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Origin")
+		// Включая ответы 403. Без явного заголовка шлюз подставляет "*".
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Cache-Control", "no-store")
 		if !HasOrigin(r, origin) {
 			http.Error(w, "origin forbidden", http.StatusForbidden)
 			return
 		}
-		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodOptions {
 			w.Header().Set("Access-Control-Allow-Methods", http.MethodPost)
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Connect-Protocol-Version, Connect-Timeout-Ms")

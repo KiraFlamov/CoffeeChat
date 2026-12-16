@@ -24,7 +24,13 @@ func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Hand
 	mux.HandleFunc("/ws/chat", func(w http.ResponseWriter, r *http.Request) {
 		serveChatEvent(w, r, auth, origin)
 	})
-	mux.Handle("/", base)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ws" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+		}
+		base.ServeHTTP(w, r)
+	})
 	return mux
 }
 

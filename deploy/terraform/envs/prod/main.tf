@@ -59,6 +59,7 @@ module "stand" {
   source = "../../modules/stand"
 
   folder_name         = "prod"
+  admin_public_key    = fileexists("${path.module}/admin.pub") ? trimspace(file("${path.module}/admin.pub")) : ""
   web_bucket          = "coffeechat"
   image_tag           = var.image_tag
   gateway_enabled     = var.gateway_enabled

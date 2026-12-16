@@ -1,4 +1,4 @@
-import { enqueue, exchange, preview } from './journal';
+import { changedGroups, checkpoint, enqueue, exchange, preview } from './journal';
 import { self } from './direct';
 import type { Identity } from './vault';
 import { synchronize } from './directory';
@@ -168,19 +168,23 @@ class Device {
       );
     }
     const deviceId = b.deviceId;
-    const req = await this.rpc.beginSession({ deviceId });
-    const loginRequestId = req.loginRequestId;
-    const loginSignature = await sign(
-      d.login,
-      loginBytes(fp, deviceId, loginRequestId, req.challenge),
-    );
-    if (this.stopped) return { step: 'offline' };
-    const session = await this.rpc.completeSession({ deviceId, loginRequestId, loginSignature });
-    this.bearer = session.bearerToken;
-    this.expires = Number(session.expiresAt?.seconds ?? 0) * 1000;
-    if (this.stopped) {
+    if (!this.bearer || Date.now() >= this.expires - 10000) {
       await this.disconnect();
-      return { step: 'offline' };
+      if (this.stopped) return { step: 'offline' };
+      const req = await this.rpc.beginSession({ deviceId });
+      const loginRequestId = req.loginRequestId;
+      const loginSignature = await sign(
+        d.login,
+        loginBytes(fp, deviceId, loginRequestId, req.challenge),
+      );
+      if (this.stopped) return { step: 'offline' };
+      const session = await this.rpc.completeSession({ deviceId, loginRequestId, loginSignature });
+      this.bearer = session.bearerToken;
+      this.expires = Number(session.expiresAt?.seconds ?? 0) * 1000;
+      if (this.stopped) {
+        await this.disconnect();
+        return { step: 'offline' };
+      }
     }
     try {
       const { ticket } = await this.rpc.issueWebSocketTicket({}, { headers: this.headers() });
@@ -348,12 +352,24 @@ export const authApi = {
   async messages(sync: boolean) {
     // Отдельная блокировка на проход по одному чату. Ошибка в нём
     // не должна блокировать очередь остальных собеседников.
-    const snapshot = () =>
-      locked(async (_d, identity) => (identity.direct?.chats ?? []).map(preview));
-    const local = await snapshot();
+    const { local, points } = await locked(async (_d, identity) => {
+      const chats = identity.direct?.chats ?? [];
+      return { local: chats.map(preview), points: chats.map(checkpoint) };
+    });
     if (!sync || !local.length) return local;
+    const current = active();
+    if (!current.bearer) return rejectAction('directory');
+    let groups: Set<string>;
     let failed = false;
-    for (const { group } of local) {
+    try {
+      groups = await changedGroups(points, current.config.apiUrl, current.headers());
+    } catch {
+      // Не задерживаем сохранённую очередь при сбое проверки остальных диалогов.
+      groups = new Set(points.filter((p) => p.dirty).map((p) => p.group));
+      failed = true;
+    }
+    if (!failed && !groups.size) return local;
+    for (const group of groups) {
       try {
         await locked(async (d, identity, save) => {
           const chat = identity.direct?.chats.find((c) => c.group === group);
@@ -365,7 +381,7 @@ export const authApi = {
       }
     }
     if (failed) return rejectAction('directory');
-    return snapshot();
+    return locked(async (_d, identity) => (identity.direct?.chats ?? []).map(preview));
   },
   async initialize(config: AuthConfig): Promise<AuthView> {
     if (!config.adminKey || decode(config.adminKey).length !== 32) return { step: 'disabled' };
@@ -408,7 +424,8 @@ export const authApi = {
   async refresh() {
     const d = active();
     if (d.socket?.readyState === WebSocket.OPEN && Date.now() < d.expires - 10000) return null;
-    await d.disconnect();
+    // У разорванного сокета нет права повторно использовать билет.
+    // Живую HTTP-сессию сохраняем, новый билет запрашивается в resume.
     if (d.stopped || device !== d) return null;
     const next = await resume();
     if (next.step === 'offline' && d.current?.identity.approval)

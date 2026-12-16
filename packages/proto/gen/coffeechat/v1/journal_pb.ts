@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coffeechat/v1/journal.proto.
  */
 export const file_coffeechat_v1_journal: GenFile = /*@__PURE__*/
-  fileDesc("Chtjb2ZmZWVjaGF0L3YxL2pvdXJuYWwucHJvdG8SDWNvZmZlZWNoYXQudjEikwEKCEVudmVsb3BlEhAKCGdyb3VwX2lkGAEgASgMEhIKCm1lc3NhZ2VfaWQYAiABKAwSFQoNc2VuZGVyX2RldmljZRgDIAEoDBINCgVlcG9jaBgEIAEoBBImCgRraW5kGAUgASgOMhguY29mZmVlY2hhdC52MS5FbnRyeUtpbmQSEwoLbWxzX21lc3NhZ2UYBiABKAwiRgoMSm91cm5hbEVudHJ5EgsKA3NlcRgBIAEoBBIpCghlbnZlbG9wZRgCIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiPAoHU2VuZEFjaxIQCghncm91cF9pZBgBIAEoDBISCgptZXNzYWdlX2lkGAIgASgMEgsKA3NlcRgDIAEoBCJIChJSZWFkSm91cm5hbFJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSEQoJYWZ0ZXJfc2VxGAIgASgEEg0KBWxpbWl0GAMgASgNIlUKE1JlYWRKb3VybmFsUmVzcG9uc2USLAoHZW50cmllcxgBIAMoCzIbLmNvZmZlZWNoYXQudjEuSm91cm5hbEVudHJ5EhAKCGhhc19tb3JlGAIgASgIIj8KElNlbmRNZXNzYWdlUmVxdWVzdBIpCghlbnZlbG9wZRgBIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiOgoTU2VuZE1lc3NhZ2VSZXNwb25zZRIjCgNhY2sYASABKAsyFi5jb2ZmZWVjaGF0LnYxLlNlbmRBY2siNQoUQWR2YW5jZUN1cnNvclJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSCwoDc2VxGAIgASgEIiQKFUFkdmFuY2VDdXJzb3JSZXNwb25zZRILCgNzZXEYASABKAQqWgoJRW50cnlLaW5kEhoKFkVOVFJZX0tJTkRfVU5TUEVDSUZJRUQQABIaChZFTlRSWV9LSU5EX0FQUExJQ0FUSU9OEAESFQoRRU5UUllfS0lORF9DT01NSVQQAjKYAgoOSm91cm5hbFNlcnZpY2USVAoLU2VuZE1lc3NhZ2USIS5jb2ZmZWVjaGF0LnYxLlNlbmRNZXNzYWdlUmVxdWVzdBoiLmNvZmZlZWNoYXQudjEuU2VuZE1lc3NhZ2VSZXNwb25zZRJUCgtSZWFkSm91cm5hbBIhLmNvZmZlZWNoYXQudjEuUmVhZEpvdXJuYWxSZXF1ZXN0GiIuY29mZmVlY2hhdC52MS5SZWFkSm91cm5hbFJlc3BvbnNlEloKDUFkdmFuY2VDdXJzb3ISIy5jb2ZmZWVjaGF0LnYxLkFkdmFuY2VDdXJzb3JSZXF1ZXN0GiQuY29mZmVlY2hhdC52MS5BZHZhbmNlQ3Vyc29yUmVzcG9uc2VCxQEKEWNvbS5jb2ZmZWVjaGF0LnYxQgxKb3VybmFsUHJvdG9QAVpNZ2l0LnNvdXJjZWNyYWZ0LmRldi9kcmZsYW1vdi9jb2ZmZWVjaGF0L3NlcnZlci9nZW4vY29mZmVlY2hhdC92MTtjb2ZmZWVjaGF0djGiAgNDWFiqAg1Db2ZmZWVjaGF0LlYxygINQ29mZmVlY2hhdFxWMeICGUNvZmZlZWNoYXRcVjFcR1BCTWV0YWRhdGHqAg5Db2ZmZWVjaGF0OjpWMWIGcHJvdG8z");
+  fileDesc("Chtjb2ZmZWVjaGF0L3YxL2pvdXJuYWwucHJvdG8SDWNvZmZlZWNoYXQudjEikwEKCEVudmVsb3BlEhAKCGdyb3VwX2lkGAEgASgMEhIKCm1lc3NhZ2VfaWQYAiABKAwSFQoNc2VuZGVyX2RldmljZRgDIAEoDBINCgVlcG9jaBgEIAEoBBImCgRraW5kGAUgASgOMhguY29mZmVlY2hhdC52MS5FbnRyeUtpbmQSEwoLbWxzX21lc3NhZ2UYBiABKAwiRgoMSm91cm5hbEVudHJ5EgsKA3NlcRgBIAEoBBIpCghlbnZlbG9wZRgCIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiPAoHU2VuZEFjaxIQCghncm91cF9pZBgBIAEoDBISCgptZXNzYWdlX2lkGAIgASgMEgsKA3NlcRgDIAEoBCJIChJSZWFkSm91cm5hbFJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSEQoJYWZ0ZXJfc2VxGAIgASgEEg0KBWxpbWl0GAMgASgNIlUKE1JlYWRKb3VybmFsUmVzcG9uc2USLAoHZW50cmllcxgBIAMoCzIbLmNvZmZlZWNoYXQudjEuSm91cm5hbEVudHJ5EhAKCGhhc19tb3JlGAIgASgIIikKFENoZWNrSm91cm5hbHNSZXF1ZXN0EhEKCWdyb3VwX2lkcxgBIAMoDCIqChVDaGVja0pvdXJuYWxzUmVzcG9uc2USEQoJbGFzdF9zZXFzGAEgAygEIj8KElNlbmRNZXNzYWdlUmVxdWVzdBIpCghlbnZlbG9wZRgBIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiOgoTU2VuZE1lc3NhZ2VSZXNwb25zZRIjCgNhY2sYASABKAsyFi5jb2ZmZWVjaGF0LnYxLlNlbmRBY2siNQoUQWR2YW5jZUN1cnNvclJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSCwoDc2VxGAIgASgEIiQKFUFkdmFuY2VDdXJzb3JSZXNwb25zZRILCgNzZXEYASABKAQqWgoJRW50cnlLaW5kEhoKFkVOVFJZX0tJTkRfVU5TUEVDSUZJRUQQABIaChZFTlRSWV9LSU5EX0FQUExJQ0FUSU9OEAESFQoRRU5UUllfS0lORF9DT01NSVQQAjL0AgoOSm91cm5hbFNlcnZpY2USWgoNQ2hlY2tKb3VybmFscxIjLmNvZmZlZWNoYXQudjEuQ2hlY2tKb3VybmFsc1JlcXVlc3QaJC5jb2ZmZWVjaGF0LnYxLkNoZWNrSm91cm5hbHNSZXNwb25zZRJUCgtTZW5kTWVzc2FnZRIhLmNvZmZlZWNoYXQudjEuU2VuZE1lc3NhZ2VSZXF1ZXN0GiIuY29mZmVlY2hhdC52MS5TZW5kTWVzc2FnZVJlc3BvbnNlElQKC1JlYWRKb3VybmFsEiEuY29mZmVlY2hhdC52MS5SZWFkSm91cm5hbFJlcXVlc3QaIi5jb2ZmZWVjaGF0LnYxLlJlYWRKb3VybmFsUmVzcG9uc2USWgoNQWR2YW5jZUN1cnNvchIjLmNvZmZlZWNoYXQudjEuQWR2YW5jZUN1cnNvclJlcXVlc3QaJC5jb2ZmZWVjaGF0LnYxLkFkdmFuY2VDdXJzb3JSZXNwb25zZULFAQoRY29tLmNvZmZlZWNoYXQudjFCDEpvdXJuYWxQcm90b1ABWk1naXQuc291cmNlY3JhZnQuZGV2L2RyZmxhbW92L2NvZmZlZWNoYXQvc2VydmVyL2dlbi9jb2ZmZWVjaGF0L3YxO2NvZmZlZWNoYXR2MaICA0NYWKoCDUNvZmZlZWNoYXQuVjHKAg1Db2ZmZWVjaGF0XFYx4gIZQ29mZmVlY2hhdFxWMVxHUEJNZXRhZGF0YeoCDkNvZmZlZWNoYXQ6OlYxYgZwcm90bzM");
 
 /**
  * @generated from message coffeechat.v1.Envelope
@@ -185,6 +185,44 @@ export const ReadJournalResponseSchema: GenMessage<ReadJournalResponse> = /*@__P
   messageDesc(file_coffeechat_v1_journal, 4);
 
 /**
+ * До 12 разных чатов. Доступ проверяется для всей пачки.
+ *
+ * @generated from message coffeechat.v1.CheckJournalsRequest
+ */
+export type CheckJournalsRequest = Message<"coffeechat.v1.CheckJournalsRequest"> & {
+  /**
+   * @generated from field: repeated bytes group_ids = 1;
+   */
+  groupIds: Uint8Array[];
+};
+
+/**
+ * Describes the message coffeechat.v1.CheckJournalsRequest.
+ * Use `create(CheckJournalsRequestSchema)` to create a new message.
+ */
+export const CheckJournalsRequestSchema: GenMessage<CheckJournalsRequest> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_journal, 5);
+
+/**
+ * @generated from message coffeechat.v1.CheckJournalsResponse
+ */
+export type CheckJournalsResponse = Message<"coffeechat.v1.CheckJournalsResponse"> & {
+  /**
+   * Последний сохранённый seq каждого чата в порядке запроса.
+   *
+   * @generated from field: repeated uint64 last_seqs = 1;
+   */
+  lastSeqs: bigint[];
+};
+
+/**
+ * Describes the message coffeechat.v1.CheckJournalsResponse.
+ * Use `create(CheckJournalsResponseSchema)` to create a new message.
+ */
+export const CheckJournalsResponseSchema: GenMessage<CheckJournalsResponse> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_journal, 6);
+
+/**
  * @generated from message coffeechat.v1.SendMessageRequest
  */
 export type SendMessageRequest = Message<"coffeechat.v1.SendMessageRequest"> & {
@@ -199,7 +237,7 @@ export type SendMessageRequest = Message<"coffeechat.v1.SendMessageRequest"> & {
  * Use `create(SendMessageRequestSchema)` to create a new message.
  */
 export const SendMessageRequestSchema: GenMessage<SendMessageRequest> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 5);
+  messageDesc(file_coffeechat_v1_journal, 7);
 
 /**
  * @generated from message coffeechat.v1.SendMessageResponse
@@ -216,7 +254,7 @@ export type SendMessageResponse = Message<"coffeechat.v1.SendMessageResponse"> &
  * Use `create(SendMessageResponseSchema)` to create a new message.
  */
 export const SendMessageResponseSchema: GenMessage<SendMessageResponse> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 6);
+  messageDesc(file_coffeechat_v1_journal, 8);
 
 /**
  * @generated from message coffeechat.v1.AdvanceCursorRequest
@@ -238,7 +276,7 @@ export type AdvanceCursorRequest = Message<"coffeechat.v1.AdvanceCursorRequest">
  * Use `create(AdvanceCursorRequestSchema)` to create a new message.
  */
 export const AdvanceCursorRequestSchema: GenMessage<AdvanceCursorRequest> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 7);
+  messageDesc(file_coffeechat_v1_journal, 9);
 
 /**
  * @generated from message coffeechat.v1.AdvanceCursorResponse
@@ -255,7 +293,7 @@ export type AdvanceCursorResponse = Message<"coffeechat.v1.AdvanceCursorResponse
  * Use `create(AdvanceCursorResponseSchema)` to create a new message.
  */
 export const AdvanceCursorResponseSchema: GenMessage<AdvanceCursorResponse> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 8);
+  messageDesc(file_coffeechat_v1_journal, 10);
 
 /**
  * @generated from enum coffeechat.v1.EntryKind
@@ -287,6 +325,14 @@ export const EntryKindSchema: GenEnum<EntryKind> = /*@__PURE__*/
  * @generated from service coffeechat.v1.JournalService
  */
 export const JournalService: GenService<{
+  /**
+   * @generated from rpc coffeechat.v1.JournalService.CheckJournals
+   */
+  checkJournals: {
+    methodKind: "unary";
+    input: typeof CheckJournalsRequestSchema;
+    output: typeof CheckJournalsResponseSchema;
+  },
   /**
    * @generated from rpc coffeechat.v1.JournalService.SendMessage
    */

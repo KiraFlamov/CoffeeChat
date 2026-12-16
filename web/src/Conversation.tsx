@@ -18,6 +18,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
       next = 0,
       retries = 0;
     let timer: ReturnType<typeof setTimeout>;
+    let interval = 45000;
     const tick = async () => {
       const api = worker.current?.api;
       if (stopped || !api) return;
@@ -26,11 +27,14 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
         const online = status.online && navigator.onLine;
         if (online) setConnection(status.connection);
         if (!online) setNetwork('offline');
-        if (requested.current || revision !== status.revision || Date.now() >= next) {
+        const event = requested.current || revision !== status.revision;
+        if (event || Date.now() >= next) {
           requested.current = false;
           revision = status.revision;
-          next = Date.now() + 45000;
-          setThreads(await api.messages(online));
+          const updated = await api.messages(online);
+          interval = event || retries ? 45000 : Math.min(180000, interval * 2);
+          next = Date.now() + interval;
+          setThreads(updated);
           retries = 0;
           setNetwork(online ? 'online' : 'offline');
         }

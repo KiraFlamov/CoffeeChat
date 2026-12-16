@@ -5,7 +5,7 @@ import {
   EnvelopeSchema,
   type JournalEntry,
 } from '@coffeechat/proto/coffeechat/v1/journal_pb';
-import { createClient } from '@connectrpc/connect';
+import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { messaging, self, type Chat } from './direct';
 import { id } from './directory';
@@ -91,6 +91,59 @@ export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
   h.cursor = entry.seq.toString();
 }
 
+function journalClient(apiUrl: string) {
+  return createClient(
+    JournalService,
+    createConnectTransport({ baseUrl: apiUrl, useBinaryFormat: true, defaultTimeoutMs: 8000 }),
+  );
+}
+
+export function checkpoint(chat: Chat) {
+  const h = history(chat);
+  return {
+    group: chat.group,
+    seq: BigInt(h.cursor),
+    dirty: h.pending.length > 0 || (h.cursor !== '1' && h.confirmed !== h.cursor),
+  };
+}
+
+// Сверка не меняет курсор. Перед чтением заново открываем состояние под Web Lock.
+export async function changedGroups(
+  points: ReturnType<typeof checkpoint>[],
+  apiUrl: string,
+  headers: { Authorization: string },
+) {
+  const work = new Set(points.filter((p) => p.dirty).map((p) => p.group));
+  const clean = points.filter((p) => !p.dirty);
+  const rpc = journalClient(apiUrl);
+  for (let i = 0; i < clean.length; i += 12) {
+    const batch = clean.slice(i, i + 12);
+    if (batch.length === 1 && batch[0]) {
+      work.add(batch[0].group);
+      continue;
+    }
+    try {
+      const { lastSeqs } = await rpc.checkJournals(
+        { groupIds: batch.map((p) => id(p.group)) },
+        { headers },
+      );
+      if (lastSeqs.length !== batch.length) throw Error('invalid');
+      batch.forEach((p, index) => {
+        if (lastSeqs[index] !== p.seq) work.add(p.group);
+      });
+    } catch (error) {
+      // При обновлении сервера или недоступном чате читаем эту пачку по одному.
+      if (
+        !(error instanceof ConnectError) ||
+        ![Code.Unimplemented, Code.PermissionDenied, Code.Unauthenticated].includes(error.code)
+      )
+        throw error;
+      for (const p of batch) work.add(p.group);
+    }
+  }
+  return work;
+}
+
 export async function exchange(
   d: Identity,
   chat: Chat,
@@ -98,10 +151,7 @@ export async function exchange(
   headers: { Authorization: string },
   save: () => Promise<void>,
 ) {
-  const rpc = createClient(
-    JournalService,
-    createConnectTransport({ baseUrl: apiUrl, useBinaryFormat: true, defaultTimeoutMs: 8000 }),
-  );
+  const rpc = journalClient(apiUrl);
   const h = history(chat),
     groupId = id(chat.group);
   async function catchUp() {
