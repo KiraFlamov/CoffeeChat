@@ -39,12 +39,14 @@ trap 'rm -rf "$TMP"' EXIT
 # fetch "URL1 URL2 ..." SHA256 FILE — скачать с первого источника, который отдаёт файл
 # быстро и с верной контрольной суммой. Зеркала безопасны: файл сверяется с суммой
 # из официального списка, подменённый не пройдёт.
-# Медленная загрузка обрывается (меньше 300 КБ/с дольше 20 с) — пробуем следующий источник.
+# При скорости ниже 300 КБ/с в течение 20 с curl прерывает попытку.
 fetch() {
   local url t
   for url in $1; do
     t=$SECONDS
-    if curl -fsSL --connect-timeout 15 --speed-limit 300000 --speed-time 20 -o "$TMP/$3" "$url" &&
+    # При тайм-ауте или временной ошибке HTTP повторяем загрузку до двух раз.
+    if curl -fsSL --retry 2 --retry-delay 2 --retry-max-time 100 --max-time 120 \
+      --connect-timeout 15 --speed-limit 300000 --speed-time 20 -o "$TMP/$3" "$url" &&
       echo "$2  $TMP/$3" | sha256sum -c --quiet - 2>/dev/null; then
       echo "скачано $3 за $((SECONDS - t)) с: $url"
       return 0

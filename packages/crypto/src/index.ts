@@ -1,5 +1,6 @@
 import { wrap, type Endpoint, type Remote } from 'comlink';
 import type { CryptoApi } from './api';
+import WorkerConstructor from './worker.ts?worker&inline';
 
 export { randomBytes } from './api';
 export type { CryptoApi } from './api';
@@ -19,11 +20,8 @@ export function connectCrypto(endpoint: Endpoint): Remote<CryptoApi> {
 
 /** Запускает Web Worker с криптографией. Работает только в браузере. */
 export function startCryptoWorker(): CryptoWorker {
-  // Запись new Worker(new URL(...)) — способ, которым сборщик (Vite) находит файл воркера.
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), {
-    type: 'module',
-    name: 'coffeechat-crypto',
-  });
+  // В сборке Vite создаёт blob-воркер, наследующий CSP документа.
+  const worker = new WorkerConstructor({ name: 'coffeechat-crypto' });
   return {
     api: wrap<CryptoApi & typeof import('./auth').authApi>(worker),
     terminate: () => worker.terminate(),
