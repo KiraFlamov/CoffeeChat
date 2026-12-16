@@ -250,7 +250,7 @@ tasks:
     cmds:
       - |
         if [ -n "$API_URL" ]; then
-          task deploy-web ENV={{.ENV}} && task smoke ENV={{.ENV}}
+          task deploy-web ENV={{.ENV}} && task smoke ENV={{.ENV}} CHAT=true
         else
           echo "Стенд {{.ENV}} остановлен: фронтенд и дымовой тест пропущены. Включить: task start ENV={{.ENV}}"
         fi
@@ -359,7 +359,7 @@ tasks:
     dir: server
     dotenv: ['{{.ROOT_DIR}}/.secrets/{{.ENV}}.outputs.env']
     cmds:
-      - go run ./cmd/smoke -api "$API_URL" -ws "$WS_URL" -web "$WEB_URL"
+      - go run ./cmd/smoke -api "$API_URL" -ws "$WS_URL" -web "$WEB_URL" -chat={{.CHAT | default "false"}}
 
   test:store:
     desc: Контрактные тесты адаптера YDB на локальной базе (нужен Docker)

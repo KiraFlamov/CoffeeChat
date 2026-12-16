@@ -198,3 +198,29 @@ func TestSmokeUnreachableStand(t *testing.T) {
 		t.Fatalf("дымовой тест прошёл на недоступном стенде:\n%s", report)
 	}
 }
+
+func TestChatAccess(t *testing.T) {
+	const origin = "https://chat.example"
+	mux := http.NewServeMux()
+	mux.Handle(httpapi.NewAuthHandler(nil, origin))
+	mux.Handle(httpapi.NewDirectoryHandler(nil, origin))
+	mux.Handle(httpapi.NewJournalHandler(nil, origin, nil))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if _, err := checkChatAccess(t.Context(), srv.Client(), config{apiURL: srv.URL, webURL: origin}); err != nil {
+		t.Fatal(err)
+	}
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get("Origin") == origin {
+			w.WriteHeader(http.StatusUnauthorized)
+		} else {
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer bad.Close()
+	if _, err := checkChatAccess(t.Context(), bad.Client(), config{apiURL: bad.URL, webURL: origin}); err == nil {
+		t.Fatal("wildcard accepted")
+	}
+}

@@ -39,9 +39,20 @@ message ReadJournalResponse {
 }
 
 service JournalService {
+  rpc CheckJournals(CheckJournalsRequest) returns (CheckJournalsResponse);
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc ReadJournal(ReadJournalRequest) returns (ReadJournalResponse);
   rpc AdvanceCursor(AdvanceCursorRequest) returns (AdvanceCursorResponse);
+}
+
+// До 12 разных чатов. Доступ проверяется для всей пачки.
+message CheckJournalsRequest {
+  repeated bytes group_ids = 1;
+}
+
+message CheckJournalsResponse {
+  // Последний сохранённый seq каждого чата в порядке запроса.
+  repeated uint64 last_seqs = 1;
 }
 
 message SendMessageRequest {

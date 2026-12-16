@@ -378,6 +378,96 @@ func (x *ReadJournalResponse) GetHasMore() bool {
 	return false
 }
 
+// До 12 разных чатов. Доступ проверяется для всей пачки.
+type CheckJournalsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GroupIds      [][]byte               `protobuf:"bytes,1,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckJournalsRequest) Reset() {
+	*x = CheckJournalsRequest{}
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckJournalsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckJournalsRequest) ProtoMessage() {}
+
+func (x *CheckJournalsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckJournalsRequest.ProtoReflect.Descriptor instead.
+func (*CheckJournalsRequest) Descriptor() ([]byte, []int) {
+	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CheckJournalsRequest) GetGroupIds() [][]byte {
+	if x != nil {
+		return x.GroupIds
+	}
+	return nil
+}
+
+type CheckJournalsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Последний сохранённый seq каждого чата в порядке запроса.
+	LastSeqs      []uint64 `protobuf:"varint,1,rep,packed,name=last_seqs,json=lastSeqs,proto3" json:"last_seqs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckJournalsResponse) Reset() {
+	*x = CheckJournalsResponse{}
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckJournalsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckJournalsResponse) ProtoMessage() {}
+
+func (x *CheckJournalsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckJournalsResponse.ProtoReflect.Descriptor instead.
+func (*CheckJournalsResponse) Descriptor() ([]byte, []int) {
+	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *CheckJournalsResponse) GetLastSeqs() []uint64 {
+	if x != nil {
+		return x.LastSeqs
+	}
+	return nil
+}
+
 type SendMessageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Envelope      *Envelope              `protobuf:"bytes,1,opt,name=envelope,proto3" json:"envelope,omitempty"`
@@ -387,7 +477,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[5]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -399,7 +489,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[5]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -412,7 +502,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{5}
+	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SendMessageRequest) GetEnvelope() *Envelope {
@@ -431,7 +521,7 @@ type SendMessageResponse struct {
 
 func (x *SendMessageResponse) Reset() {
 	*x = SendMessageResponse{}
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[6]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -443,7 +533,7 @@ func (x *SendMessageResponse) String() string {
 func (*SendMessageResponse) ProtoMessage() {}
 
 func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[6]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -456,7 +546,7 @@ func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendMessageResponse) Descriptor() ([]byte, []int) {
-	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{6}
+	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SendMessageResponse) GetAck() *SendAck {
@@ -476,7 +566,7 @@ type AdvanceCursorRequest struct {
 
 func (x *AdvanceCursorRequest) Reset() {
 	*x = AdvanceCursorRequest{}
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[7]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -488,7 +578,7 @@ func (x *AdvanceCursorRequest) String() string {
 func (*AdvanceCursorRequest) ProtoMessage() {}
 
 func (x *AdvanceCursorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[7]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -501,7 +591,7 @@ func (x *AdvanceCursorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceCursorRequest.ProtoReflect.Descriptor instead.
 func (*AdvanceCursorRequest) Descriptor() ([]byte, []int) {
-	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{7}
+	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AdvanceCursorRequest) GetGroupId() []byte {
@@ -527,7 +617,7 @@ type AdvanceCursorResponse struct {
 
 func (x *AdvanceCursorResponse) Reset() {
 	*x = AdvanceCursorResponse{}
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[8]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -539,7 +629,7 @@ func (x *AdvanceCursorResponse) String() string {
 func (*AdvanceCursorResponse) ProtoMessage() {}
 
 func (x *AdvanceCursorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coffeechat_v1_journal_proto_msgTypes[8]
+	mi := &file_coffeechat_v1_journal_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -552,7 +642,7 @@ func (x *AdvanceCursorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceCursorResponse.ProtoReflect.Descriptor instead.
 func (*AdvanceCursorResponse) Descriptor() ([]byte, []int) {
-	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{8}
+	return file_coffeechat_v1_journal_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *AdvanceCursorResponse) GetSeq() uint64 {
@@ -590,7 +680,11 @@ const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"g\n" +
 	"\x13ReadJournalResponse\x125\n" +
 	"\aentries\x18\x01 \x03(\v2\x1b.coffeechat.v1.JournalEntryR\aentries\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"I\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"3\n" +
+	"\x14CheckJournalsRequest\x12\x1b\n" +
+	"\tgroup_ids\x18\x01 \x03(\fR\bgroupIds\"4\n" +
+	"\x15CheckJournalsResponse\x12\x1b\n" +
+	"\tlast_seqs\x18\x01 \x03(\x04R\blastSeqs\"I\n" +
 	"\x12SendMessageRequest\x123\n" +
 	"\benvelope\x18\x01 \x01(\v2\x17.coffeechat.v1.EnvelopeR\benvelope\"?\n" +
 	"\x13SendMessageResponse\x12(\n" +
@@ -603,8 +697,9 @@ const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\tEntryKind\x12\x1a\n" +
 	"\x16ENTRY_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ENTRY_KIND_APPLICATION\x10\x01\x12\x15\n" +
-	"\x11ENTRY_KIND_COMMIT\x10\x022\x98\x02\n" +
-	"\x0eJournalService\x12T\n" +
+	"\x11ENTRY_KIND_COMMIT\x10\x022\xf4\x02\n" +
+	"\x0eJournalService\x12Z\n" +
+	"\rCheckJournals\x12#.coffeechat.v1.CheckJournalsRequest\x1a$.coffeechat.v1.CheckJournalsResponse\x12T\n" +
 	"\vSendMessage\x12!.coffeechat.v1.SendMessageRequest\x1a\".coffeechat.v1.SendMessageResponse\x12T\n" +
 	"\vReadJournal\x12!.coffeechat.v1.ReadJournalRequest\x1a\".coffeechat.v1.ReadJournalResponse\x12Z\n" +
 	"\rAdvanceCursor\x12#.coffeechat.v1.AdvanceCursorRequest\x1a$.coffeechat.v1.AdvanceCursorResponseB\xc5\x01\n" +
@@ -623,7 +718,7 @@ func file_coffeechat_v1_journal_proto_rawDescGZIP() []byte {
 }
 
 var file_coffeechat_v1_journal_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_coffeechat_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_coffeechat_v1_journal_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_coffeechat_v1_journal_proto_goTypes = []any{
 	(EntryKind)(0),                // 0: coffeechat.v1.EntryKind
 	(*Envelope)(nil),              // 1: coffeechat.v1.Envelope
@@ -631,28 +726,32 @@ var file_coffeechat_v1_journal_proto_goTypes = []any{
 	(*SendAck)(nil),               // 3: coffeechat.v1.SendAck
 	(*ReadJournalRequest)(nil),    // 4: coffeechat.v1.ReadJournalRequest
 	(*ReadJournalResponse)(nil),   // 5: coffeechat.v1.ReadJournalResponse
-	(*SendMessageRequest)(nil),    // 6: coffeechat.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),   // 7: coffeechat.v1.SendMessageResponse
-	(*AdvanceCursorRequest)(nil),  // 8: coffeechat.v1.AdvanceCursorRequest
-	(*AdvanceCursorResponse)(nil), // 9: coffeechat.v1.AdvanceCursorResponse
+	(*CheckJournalsRequest)(nil),  // 6: coffeechat.v1.CheckJournalsRequest
+	(*CheckJournalsResponse)(nil), // 7: coffeechat.v1.CheckJournalsResponse
+	(*SendMessageRequest)(nil),    // 8: coffeechat.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),   // 9: coffeechat.v1.SendMessageResponse
+	(*AdvanceCursorRequest)(nil),  // 10: coffeechat.v1.AdvanceCursorRequest
+	(*AdvanceCursorResponse)(nil), // 11: coffeechat.v1.AdvanceCursorResponse
 }
 var file_coffeechat_v1_journal_proto_depIdxs = []int32{
-	0, // 0: coffeechat.v1.Envelope.kind:type_name -> coffeechat.v1.EntryKind
-	1, // 1: coffeechat.v1.JournalEntry.envelope:type_name -> coffeechat.v1.Envelope
-	2, // 2: coffeechat.v1.ReadJournalResponse.entries:type_name -> coffeechat.v1.JournalEntry
-	1, // 3: coffeechat.v1.SendMessageRequest.envelope:type_name -> coffeechat.v1.Envelope
-	3, // 4: coffeechat.v1.SendMessageResponse.ack:type_name -> coffeechat.v1.SendAck
-	6, // 5: coffeechat.v1.JournalService.SendMessage:input_type -> coffeechat.v1.SendMessageRequest
-	4, // 6: coffeechat.v1.JournalService.ReadJournal:input_type -> coffeechat.v1.ReadJournalRequest
-	8, // 7: coffeechat.v1.JournalService.AdvanceCursor:input_type -> coffeechat.v1.AdvanceCursorRequest
-	7, // 8: coffeechat.v1.JournalService.SendMessage:output_type -> coffeechat.v1.SendMessageResponse
-	5, // 9: coffeechat.v1.JournalService.ReadJournal:output_type -> coffeechat.v1.ReadJournalResponse
-	9, // 10: coffeechat.v1.JournalService.AdvanceCursor:output_type -> coffeechat.v1.AdvanceCursorResponse
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	0,  // 0: coffeechat.v1.Envelope.kind:type_name -> coffeechat.v1.EntryKind
+	1,  // 1: coffeechat.v1.JournalEntry.envelope:type_name -> coffeechat.v1.Envelope
+	2,  // 2: coffeechat.v1.ReadJournalResponse.entries:type_name -> coffeechat.v1.JournalEntry
+	1,  // 3: coffeechat.v1.SendMessageRequest.envelope:type_name -> coffeechat.v1.Envelope
+	3,  // 4: coffeechat.v1.SendMessageResponse.ack:type_name -> coffeechat.v1.SendAck
+	6,  // 5: coffeechat.v1.JournalService.CheckJournals:input_type -> coffeechat.v1.CheckJournalsRequest
+	8,  // 6: coffeechat.v1.JournalService.SendMessage:input_type -> coffeechat.v1.SendMessageRequest
+	4,  // 7: coffeechat.v1.JournalService.ReadJournal:input_type -> coffeechat.v1.ReadJournalRequest
+	10, // 8: coffeechat.v1.JournalService.AdvanceCursor:input_type -> coffeechat.v1.AdvanceCursorRequest
+	7,  // 9: coffeechat.v1.JournalService.CheckJournals:output_type -> coffeechat.v1.CheckJournalsResponse
+	9,  // 10: coffeechat.v1.JournalService.SendMessage:output_type -> coffeechat.v1.SendMessageResponse
+	5,  // 11: coffeechat.v1.JournalService.ReadJournal:output_type -> coffeechat.v1.ReadJournalResponse
+	11, // 12: coffeechat.v1.JournalService.AdvanceCursor:output_type -> coffeechat.v1.AdvanceCursorResponse
+	9,  // [9:13] is the sub-list for method output_type
+	5,  // [5:9] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_coffeechat_v1_journal_proto_init() }
@@ -666,7 +765,7 @@ func file_coffeechat_v1_journal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_coffeechat_v1_journal_proto_rawDesc), len(file_coffeechat_v1_journal_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

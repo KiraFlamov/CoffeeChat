@@ -46,12 +46,28 @@ def messages(alice, bob, tab):
     send(alice, texts[0])
     history(tab, texts[:1])
     history(alice, texts[:1])
-    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert len(attempts) == 1
     alice.context.unroute(path, lost_ack)
-    print("OK identical encrypted retry after lost send ACK")
+    print("OK lost ACK recovered from journal without replay")
+
+    # Если сервер вообще не получил запрос, повтор должен сохранить ID и шифротекст.
+    retries = []
+
+    def lost_request(route):
+        if route.request.method != "POST":
+            return route.continue_()
+        retries.append(route.request.post_data_buffer)
+        if len(retries) == 1:
+            return route.abort()
+        return route.continue_()
+
+    bob.route(path, lost_request)
     send(tab, texts[1])
     history(alice, texts[:2])
     history(tab, texts[:2])
+    bob.unroute(path, lost_request)
+    assert len(retries) == 2 and retries[0] == retries[1]
+    print("OK identical retry after request lost before write")
     bob.set_offline(True)
     tab.get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
     for text in texts[2:]:
@@ -74,8 +90,7 @@ def messages(alice, bob, tab):
     print("OK bilateral messages, durable offline queue and ordered history")
 
 
-def direct_chat(browser, alice, admin, folder, env):
-    alice.get_by_test_id("ready").wait_for()
+def new_contact(browser, admin, folder, env):
     bob = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     tab = bob.new_page()
     tab.goto(ORIGIN)
@@ -89,6 +104,8 @@ def direct_chat(browser, alice, admin, folder, env):
     tab.get_by_text("Заявка скопирована").wait_for()
     request = folder / "bob.json"
     request.write_text(tab.evaluate("navigator.clipboard.readText()"))
+    assert tab.locator("form code").inner_text() == sp.check_output(
+        [admin, "fingerprint", request], env=env, text=True).strip()
     signature = sp.check_output([admin, "sign-device", request, folder/"seed"], env=env)
     assert bob.request.post(API + "/coffeechat.v1.AuthService/ApproveEnrollment",
                             headers={"Origin": ORIGIN, "Connect-Protocol-Version": "1"},
@@ -97,6 +114,12 @@ def direct_chat(browser, alice, admin, folder, env):
     recipient = tab.get_by_test_id("device").inner_text()
     tab.close()
     assert not bob.pages
+    return bob, recipient
+
+
+def direct_chat(browser, alice, admin, folder, env):
+    alice.get_by_test_id("ready").wait_for()
+    bob, recipient = new_contact(browser, admin, folder, env)
     alice.bring_to_front()
     alice.get_by_label("ID устройства собеседника").fill(recipient)
     alice.get_by_text("Создать чат", exact=True).click()
@@ -129,6 +152,32 @@ def direct_chat(browser, alice, admin, folder, env):
     messages(alice, bob, tab)
     bob.close()
     alice.bring_to_front()
+    alice.get_by_text("← Все чаты", exact=True).click()
+    for i in (1, 2):
+        context, peer = new_contact(browser, admin, folder, env)
+        context.close()
+        alice.bring_to_front()
+        alice.get_by_label("ID устройства собеседника").fill(peer)
+        alice.get_by_text("Создать чат", exact=True).click()
+        alice.get_by_test_id("open-chat").nth(i).wait_for()
+
+    calls = []
+    def observe(req):
+        if req.method == "POST" and "/coffeechat.v1.JournalService/" in req.url:
+            calls.append(req.url.rsplit("/", 1)[1])
+
+    alice.context.on("request", observe)
+    with alice.context.expect_event("response", lambda r: r.url.endswith("/CheckJournals")
+                               and r.request.method == "POST") as check:
+        alice.get_by_text("Обновить", exact=True).click()
+    assert check.value.ok
+    alice.get_by_test_id("open-chat").first.click()
+    alice.locator("textarea").fill("Три чата")
+    alice.get_by_test_id("send").click()
+    alice.get_by_role("log").get_by_text("Три чата", exact=True).wait_for()
+    alice.get_by_test_id("queued").first.wait_for(state="hidden")
+    assert calls.count("SendMessage") == 1 and calls.count("ReadJournal") == 2, calls
+    print("OK three chats, batched check, only the outgoing journal read")
 
 
 def exercise(browser, admin, folder, env):
@@ -137,6 +186,8 @@ def exercise(browser, admin, folder, env):
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: print("Page error:", e.name))
     page.goto(ORIGIN)
+    assert "default-src 'none'" in page.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content")
+    assert page.locator('meta[name="referrer"]').get_attribute("content") == "no-referrer"
     form = page.locator("form")
     button = page.get_by_role("button", name="Продолжить")
     form.locator("textarea").wait_for()

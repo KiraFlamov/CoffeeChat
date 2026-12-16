@@ -42,6 +42,7 @@ const (
 )
 
 type config struct {
+	chat   bool
 	apiURL string
 	wsURL  string
 	webURL string
@@ -49,6 +50,7 @@ type config struct {
 
 func main() {
 	var cfg config
+	flag.BoolVar(&cfg.chat, "chat", false, "проверить Origin и обязательную сессию чата")
 	flag.StringVar(&cfg.apiURL, "api", "", "адрес HTTP API")
 	flag.StringVar(&cfg.wsURL, "ws", "", "адрес WebSocket")
 	flag.StringVar(&cfg.webURL, "web", "", "адрес фронтенда (необязательно)")
@@ -88,6 +90,9 @@ func run(ctx context.Context, cfg config, out io.Writer) bool {
 		)
 	}
 
+	if cfg.chat {
+		checks = append(checks, check{"Чат: Origin и сессия", func(ctx context.Context) (string, error) { return checkChatAccess(ctx, client, cfg) }})
+	}
 	ok := true
 	for _, c := range checks {
 		start := time.Now()
@@ -239,6 +244,42 @@ func checkForeignOrigin(ctx context.Context, client *http.Client, cfg config) (s
 	default:
 		return fmt.Sprintf("Access-Control-Allow-Origin = %q", allowed), nil
 	}
+}
+
+func checkChatAccess(ctx context.Context, client *http.Client, cfg config) (string, error) {
+	if cfg.webURL == "" {
+		return "", errors.New("для проверки чата нужен -web")
+	}
+	paths := []string{
+		coffeechatv1connect.AuthServiceIssueWebSocketTicketProcedure,
+		coffeechatv1connect.DirectoryServiceReadWelcomesProcedure,
+		coffeechatv1connect.JournalServiceCheckJournalsProcedure,
+	}
+	for _, path := range paths {
+		for _, origin := range []string{cfg.webURL, foreignOrigin} {
+			want := http.StatusUnauthorized
+			if origin == foreignOrigin {
+				want = http.StatusForbidden
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.apiURL+path, http.NoBody)
+			if err != nil {
+				return "", err
+			}
+			req.Header.Set("Content-Type", "application/proto")
+			req.Header.Set("Connect-Protocol-Version", "1")
+			req.Header.Set("Origin", origin)
+			res, err := client.Do(req)
+			if err != nil {
+				return "", err
+			}
+			_ = res.Body.Close()
+			allowed := res.Header.Values("Access-Control-Allow-Origin")
+			if res.StatusCode != want || len(allowed) != 1 || allowed[0] != cfg.webURL || res.Header.Get("Cache-Control") != "no-store" {
+				return "", fmt.Errorf("%s origin=%s: HTTP %d, ACAO=%q, cache=%q", path, origin, res.StatusCode, allowed, res.Header.Get("Cache-Control"))
+			}
+		}
+	}
+	return "3 сервиса, 401 без сессии и 403 для чужого Origin", nil
 }
 
 // checkWeb: адрес фронтенда отдаёт страницу приложения.

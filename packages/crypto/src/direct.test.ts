@@ -1,6 +1,6 @@
 import { fromBinary } from '@bufbuild/protobuf';
 import { EnvelopeSchema, JournalEntrySchema } from '@coffeechat/proto/coffeechat/v1/journal_pb';
-import { enqueue, receive, preview, exchange } from './journal';
+import { enqueue, receive, preview, exchange, changedGroups, checkpoint } from './journal';
 import { create, toJsonString } from '@bufbuild/protobuf';
 import { DeviceBindingSchema } from '@coffeechat/proto/coffeechat/v1/auth_pb';
 import {
@@ -102,10 +102,38 @@ it('authenticates text, sender, sequence and ID in both directions across reload
 });
 
 const rpc = vi.hoisted(() => ({
+  checkJournals: vi.fn(),
   readJournal: vi.fn(),
   sendMessage: vi.fn(),
   advanceCursor: vi.fn(),
 }));
+
+it('skips unchanged journals and never drops pending sends or unconfirmed cursors', async () => {
+  const { a, chat } = await pair();
+  const clean = checkpoint(chat);
+  expect(clean.dirty).toBe(false);
+  await enqueue(a, chat, 'Кофе');
+  const pending = checkpoint(chat);
+  expect(pending.dirty).toBe(true);
+  const other = Array.from({ length: 14 }, (_, i) => ({
+    group: (i + 1).toString(16).padStart(32, '0'),
+    seq: 1n,
+    dirty: false,
+  }));
+  rpc.checkJournals
+    .mockResolvedValueOnce({ lastSeqs: [2n, ...Array<bigint>(11).fill(1n)] })
+    .mockResolvedValueOnce({ lastSeqs: [1n, 1n] });
+  const headers = { Authorization: 'test' };
+  const groups = await changedGroups([pending, ...other], 'https://example.test', headers);
+  expect([...groups]).toEqual([chat.group, other[0]?.group]);
+  expect(rpc.checkJournals.mock.calls.map(([r]) => r.groupIds.length)).toEqual([12, 2]);
+  const envelope = fromBinary(EnvelopeSchema, decode(chat.history?.pending[0]?.frame ?? ''));
+  await receive(a, chat, create(JournalEntrySchema, { seq: 2n, envelope }));
+  expect(checkpoint(chat).dirty).toBe(true);
+  if (!chat.history) throw Error();
+  chat.history.confirmed = '2';
+  expect(checkpoint(chat).dirty).toBe(false);
+});
 vi.mock('@connectrpc/connect', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@connectrpc/connect')>()),
   createClient: () => rpc,

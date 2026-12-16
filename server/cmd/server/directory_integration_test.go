@@ -151,6 +151,15 @@ func TestDirectoryWithYDB(t *testing.T) {
 			t.Fatal(e)
 		}
 		group := create.GroupId
+		for _, ids := range [][][]byte{nil, {group, group}, {random(15)}, make([][]byte, 13)} {
+			if _, err := auth.CheckJournals(ctx, a, &v1.CheckJournalsRequest{GroupIds: ids}); !errors.Is(err, core.ErrAuthInvalid) {
+				t.Fatal("некорректная пачка", err)
+			}
+		}
+		check := &v1.CheckJournalsRequest{GroupIds: [][]byte{group}}
+		if result, err := auth.CheckJournals(ctx, other, check); result != nil || !errors.Is(err, core.ErrAuthDenied) {
+			t.Fatal("чужой чат", err)
+		}
 		request := &v1.SendMessageRequest{Envelope: &v1.Envelope{GroupId: group, MessageId: random(16), SenderDevice: aliceID, Epoch: 1, Kind: v1.EntryKind_ENTRY_KIND_APPLICATION, MlsMessage: random(50)}}
 		read := &v1.ReadJournalRequest{GroupId: group, AfterSeq: 1, Limit: 1}
 		cursor := &v1.AdvanceCursorRequest{GroupId: group, Seq: 1}
@@ -191,6 +200,9 @@ func TestDirectoryWithYDB(t *testing.T) {
 		if res, e := auth.SendMessage(ctx, b, request, nil); e != nil || res.GetAck().GetSeq() != 3 {
 			t.Fatal("ответ", e)
 		}
+		if result, err := auth.CheckJournals(ctx, b, check); err != nil || len(result.LastSeqs) != 1 || result.LastSeqs[0] != 3 {
+			t.Fatal("номер после повтора", err)
+		}
 		for _, n := range []uint64{2, 3} {
 			page, e := auth.ReadJournal(ctx, b, read)
 			if e != nil || len(page.Entries) != 1 || page.Entries[0].Seq != n || page.HasMore != (n == 2) {
@@ -203,6 +215,26 @@ func TestDirectoryWithYDB(t *testing.T) {
 			if c, e := auth.AdvanceCursor(ctx, b, cursor); e != nil || c.Seq != 3 {
 				t.Fatal("курсор", e)
 			}
+		}
+		// Вторая группа доступна только Алисе и третьему устройству.
+		secondPkg := &v1.PublicKeyPackage{PackageRef: random(32), Data: random(120), ExpiresUnix: time.Now().Add(time.Hour).Unix()}
+		if _, e = auth.PublishKeyPackages(ctx, a, &v1.PublishKeyPackagesRequest{Packages: []*v1.PublicKeyPackage{secondPkg}}); e != nil {
+			t.Fatal(e)
+		}
+		claim := &v1.ClaimKeyPackageRequest{RecipientId: aliceID, RequestId: random(16)}
+		if _, e = auth.ClaimKeyPackage(ctx, other, claim); e != nil {
+			t.Fatal(e)
+		}
+		secondGroup := random(16)
+		if _, e = auth.CreateDirectChat(ctx, other, &v1.CreateDirectChatRequest{RecipientId: aliceID, RequestId: claim.RequestId, GroupId: secondGroup, PackageRef: secondPkg.PackageRef, Commit: random(70), Welcome: random(80)}); e != nil {
+			t.Fatal(e)
+		}
+		check.GroupIds = [][]byte{group, secondGroup}
+		if result, err := auth.CheckJournals(ctx, a, check); err != nil || len(result.LastSeqs) != 2 || result.LastSeqs[0] != 3 || result.LastSeqs[1] != 1 {
+			t.Fatal("порядок журналов", err)
+		}
+		if result, err := auth.CheckJournals(ctx, b, check); result != nil || !errors.Is(err, core.ErrAuthDenied) {
+			t.Fatal("частично доступная пачка", err)
 		}
 		cursor.Seq = 4
 		if _, e = auth.AdvanceCursor(ctx, b, cursor); !errors.Is(e, core.ErrAuthState) {

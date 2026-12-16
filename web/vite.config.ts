@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config';
 const requiredEnv = ['VITE_API_URL', 'VITE_WS_URL'] as const;
 
 export default defineConfig(({ command, mode }) => {
+  const plugins = [react(), tailwindcss()];
   if (command === 'build') {
     // Сборка без адресов падает сразу, а не подставляет адрес по умолчанию.
     // Файлы .env ищутся там же, где их ищет сам Vite: в каталоге запуска (web/).
@@ -18,9 +19,42 @@ export default defineConfig(({ command, mode }) => {
           'Адреса стенда берутся из вывода Terraform (api_url, ws_url).',
       );
     }
+    const api = new URL(env.VITE_API_URL ?? '');
+    const ws = new URL(env.VITE_WS_URL ?? '');
+    if (!['https:', 'http:'].includes(api.protocol) || !['wss:', 'ws:'].includes(ws.protocol))
+      throw new Error('Недопустимый протокол API или WebSocket');
+    const policy = [
+      "default-src 'none'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "worker-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "object-src 'none'",
+      `connect-src 'self' ${api.origin} ${ws.origin}`,
+    ].join('; ');
+    plugins.push([
+      {
+        name: 'coffeechat-document-policy',
+        transformIndexHtml: () => [
+          {
+            tag: 'meta',
+            attrs: { 'http-equiv': 'Content-Security-Policy', content: policy },
+            injectTo: 'head-prepend',
+          },
+          {
+            tag: 'meta',
+            attrs: { name: 'referrer', content: 'no-referrer' },
+            injectTo: 'head-prepend',
+          },
+        ],
+      },
+    ]);
   }
   return {
-    plugins: [react(), tailwindcss()],
+    plugins,
     server: {
       // Порт закреплён: на этот origin настроен CORS локального сервера.
       port: 5173,

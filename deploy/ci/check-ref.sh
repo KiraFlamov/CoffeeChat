@@ -23,6 +23,7 @@ case "$mode" in
         exit 1
         ;;
     esac
+    bash deploy/ci/check-prod-key.sh
     # Клон в CI может быть неполным: дотягиваем историю и свежий main.
     if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
       git fetch --quiet --unshallow --no-tags origin

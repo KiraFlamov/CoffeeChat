@@ -1,8 +1,8 @@
 # coffeechat
 
-An end-to-end encrypted messenger for a small private group: a website and a PWA. The server stores and relays ciphertext only.
+A web messenger with end-to-end encryption for a small private group.
 
-> Work in progress. Stage 0 (scaffolding) is complete: the pipeline from repository to cloud works; there is no encryption or messaging yet.
+> Work in progress. One-to-one MLS chats support invitations, a local PIN and an offline queue. Each user has one device. Clearing site data removes local keys and history.
 > Neither this project nor the ts-mls library has had an independent security audit.
 
 [Русская версия](README.md)
@@ -20,8 +20,8 @@ flowchart LR
     T[Budget trigger] -. "budget exhausted" .-> K[Kill-switch container] -. "deletes" .-> G
 ```
 
-- The server is a "dumb" relay: from stage 1 it stores and forwards MLS ciphertext only.
-- Everything runs on the Yandex Cloud free tier. Two stands, `staging` and `prod`, each in its own folder.
+- A Web Worker encrypts message text. The server stores ciphertext and metadata, including chat membership and message order.
+- Staging and production use separate Yandex Cloud folders. Costs depend on activity, chat count and shared account quotas.
 - The server core (`server/internal/core`) knows nothing about the cloud: the database and transport plug in through ports. Locally, YDB runs in Docker and WebSocket runs in memory.
 
 ## Layout
@@ -30,7 +30,7 @@ flowchart LR
 | ------------------ | ------------------------------------------------------------------ |
 | `proto/`           | Client–server contract (Protobuf)                                  |
 | `web/`             | Web client: React, TypeScript, Vite                                |
-| `packages/crypto/` | All client-side cryptography (a Web Worker stub for now)           |
+| `packages/crypto/` | Web Worker, MLS and encrypted IndexedDB storage                    |
 | `packages/proto/`  | Generated TypeScript types for the contract                        |
 | `server/`          | Go server: core, ports, YDB and transport adapters, binaries       |
 | `deploy/`          | Terraform, gateway spec, docker-compose, image builder, CI scripts |
@@ -51,7 +51,7 @@ pnpm install
 task dev
 ```
 
-`task dev` starts YDB in Docker, applies migrations, runs the server at `http://localhost:8080` and the page at `http://localhost:5173`. The "System status" page should show five green rows: HTTP API, database, WebSocket (two ways) and workers. Stop with Ctrl+C; stop the database with `task db:down`.
+Run `task dev` to start YDB in Docker, apply migrations and serve the API at `http://localhost:8080`. Visit `http://localhost:5173/?status` for diagnostics. Configure an administrator key for chat as described in the [deployment guide](deploy/README.md#вход-через-браузер). Stop with Ctrl+C and run `task db:down`.
 
 ## Commands
 
@@ -72,8 +72,8 @@ task --list       # all commands
 
 ## Decisions
 
-- **MLS (RFC 9420)** via ts-mls: group E2EE with forward secrecy and post-compromise security (from stage 1).
-- **Yandex Cloud serverless** instead of a VPS: works from Russia and is free for 10 users.
+- **MLS (RFC 9420)** via ts-mls. Direct chats currently use the first epoch and accept up to 4096 bytes of text.
+- **Yandex Cloud serverless** for HTTP, WebSocket and journal storage.
 - **Object Storage for the website**: SourceCraft Sites forbids Service Workers and Web Workers.
 - **Serverless Containers, not Cloud Functions**: functions only support Go 1.23.
 - **ConnectRPC** for the HTTP API, binary Protobuf frames for WebSocket.
