@@ -59,6 +59,7 @@ module "stand" {
   source = "../../modules/stand"
 
   folder_name         = "prod"
+  frontend_gateway    = var.frontend_gateway
   admin_public_key    = fileexists("${path.module}/admin.pub") ? trimspace(file("${path.module}/admin.pub")) : ""
   web_bucket          = "coffeechat"
   image_tag           = var.image_tag
@@ -105,4 +106,14 @@ output "deploy_env" {
 
 output "web_env" {
   value = module.stand.web_env
+}
+
+variable "frontend_gateway" {
+  description = "HTTPS-адрес действующего шлюза для раздачи клиента с защитными заголовками."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.frontend_gateway == "" || can(regex("^https://[a-z0-9.-]+[.]apigw[.]yandexcloud[.]net$", var.frontend_gateway))
+    error_message = "Ожидается HTTPS-адрес API Gateway."
+  }
 }

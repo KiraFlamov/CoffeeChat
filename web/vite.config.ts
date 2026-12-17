@@ -26,7 +26,8 @@ export default defineConfig(({ command, mode }) => {
     const policy = [
       "default-src 'none'",
       "script-src 'self' 'wasm-unsafe-eval'",
-      "worker-src 'self'",
+      // Диагностика регистрирует /sw.js, криптография работает в blob-воркере.
+      "worker-src 'self' blob:",
       "style-src 'self'",
       "img-src 'self' data:",
       "font-src 'self'",
@@ -62,6 +63,8 @@ export default defineConfig(({ command, mode }) => {
     },
     worker: {
       format: 'es',
+      // У blob URL нет базового пути для относительных импортов библиотек MLS.
+      rolldownOptions: { output: { codeSplitting: false } },
     },
     test: {
       environment: 'jsdom',

@@ -182,6 +182,13 @@ def direct_chat(browser, alice, admin, folder, env):
 
 def exercise(browser, admin, folder, env):
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    framed = context.new_page()
+    framed.set_content(f'<iframe src="{ORIGIN}"></iframe>')
+    frame = framed.frame_locator("iframe")
+    frame.get_by_text("Откройте CoffeeChat в отдельной вкладке.").wait_for()
+    assert not frame.locator("form").count() and not framed.workers
+    framed.close()
+    print("OK framed app blocked before login")
     page = context.new_page()
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: print("Page error:", e.name))
@@ -191,6 +198,18 @@ def exercise(browser, admin, folder, env):
     form = page.locator("form")
     button = page.get_by_role("button", name="Продолжить")
     form.locator("textarea").wait_for()
+    assert page.workers and page.workers[0].url.startswith("blob:")
+    # Числовой адрес отличается от разрешённого localhost. Нужен именно отказ CSP.
+    assert page.workers[0].evaluate("""async () => {
+        const blocked = new Promise(resolve => {
+            self.addEventListener('securitypolicyviolation', e => resolve(e.effectiveDirective),
+                                  {once: true});
+            setTimeout(() => resolve('timeout'), 3000);
+        });
+        await fetch('http://127.0.0.1:5173/csp-check').catch(() => {});
+        return blocked;
+    }""") == "connect-src"
+    print("OK crypto worker inherits connect-src")
     if os.getenv("AUTH_PREVIEW"):
         page.screenshot(path="server/bin/entry.png")
         page.set_viewport_size({"width": 375, "height": 780})
@@ -298,6 +317,8 @@ def exercise(browser, admin, folder, env):
     page.get_by_text("RU", exact=True).click()
     page.get_by_text("Диагностика").click()
     page.get_by_text("Состояние системы").wait_for()
+    page.wait_for_function("async () => !!(await navigator.serviceWorker.getRegistration())?.active")
+    print("OK diagnostic service worker registered")
     context.close()
 
 

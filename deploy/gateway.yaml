@@ -14,6 +14,66 @@ x-yc-apigateway:
     maxAge: 7200
 
 paths:
+%{ if serve_web }
+  /:
+    get:
+      operationId: getWeb0
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headWeb0
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /index.html:
+    get:
+      operationId: getWeb1
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headWeb1
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /sw.js:
+    get:
+      operationId: getWeb2
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headWeb2
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /assets/{file}:
+    parameters:
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getWeb3
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headWeb3
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+%{ endif }
   # HTTP API (ConnectRPC): все методы сервиса идут в контейнер.
   /coffeechat.v1.SystemService/{method}:
     post:

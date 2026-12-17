@@ -20,6 +20,7 @@ import (
 
 // stand — подставной стенд: API, WebSocket-эхо и «фронтенд» в одном HTTP-сервере.
 type stand struct {
+	omitCSP     bool
 	storeErr    error  // ошибка базы: Ping вернёт store_ok = false
 	allowOrigin string // что сервер пишет в Access-Control-Allow-Origin; "echo" — origin запроса
 	dropEcho    bool   // не отвечать на Echo
@@ -58,6 +59,15 @@ func (s *stand) start(t *testing.T) config {
 	}))
 	mux.HandleFunc("GET /ws", s.serveWS)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		h := w.Header()
+		if !s.omitCSP {
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		}
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=()")
 		_, _ = w.Write([]byte(s.page))
 	})
 	mux.HandleFunc("GET /assets/", func(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +136,13 @@ func runSmoke(t *testing.T, cfg config) (bool, string) {
 	var out bytes.Buffer
 	ok := run(context.Background(), cfg, &out)
 	return ok, out.String()
+}
+
+func TestSmokeMissingCSP(t *testing.T) {
+	ok, report := runSmoke(t, (&stand{page: goodPage, omitCSP: true}).start(t))
+	if ok || !strings.Contains(report, "Content-Security-Policy") {
+		t.Fatal(report)
+	}
 }
 
 func TestSmokeAllGreen(t *testing.T) {
