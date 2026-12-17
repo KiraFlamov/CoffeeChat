@@ -16,10 +16,10 @@ func withWeb(next http.Handler, origin string, client *http.Client) http.Handler
 			return
 		}
 		path := r.URL.Path
-		if path == "/" {
+		if path == "/" || path == "/admin" || path == "/admin/" {
 			path = "/index.html"
 		}
-		if path != "/index.html" && path != "/sw.js" && !assetPath.MatchString(path) {
+		if path != "/admin.webmanifest" && path != "/admin-192.png" && path != "/admin-512.png" && path != "/index.html" && path != "/sw.js" && !assetPath.MatchString(path) {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -27,7 +27,7 @@ func TestWeb(t *testing.T) {
 		status int
 		body   string
 	}{
-		{"/?status", 200, "asset"}, {"/sw.js", 200, "asset"}, {"/assets/index-B_2.js", 200, "asset"}, {"/assets/missing.js", 404, ""}, {"/assets/../bad.js", 404, ""}, {"/private", 404, ""},
+		{"/admin", 200, "asset"}, {"/admin.webmanifest", 200, "asset"}, {"/?status", 200, "asset"}, {"/sw.js", 200, "asset"}, {"/assets/index-B_2.js", 200, "asset"}, {"/assets/missing.js", 404, ""}, {"/assets/../bad.js", 404, ""}, {"/private", 404, ""},
 	} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(t.Context(), "GET", tt.path, nil)

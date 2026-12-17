@@ -1,0 +1,14 @@
+{
+  "name": "CoffeeChat Admin",
+  "short_name": "CC Admin",
+  "lang": "ru",
+  "start_url": "/admin/",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#f8f4ec",
+  "theme_color": "#462b24",
+  "icons": [
+    { "src": "/admin-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/admin-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

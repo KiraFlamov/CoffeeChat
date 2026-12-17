@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	sdk "github.com/ydb-platform/ydb-go-sdk/v3"
@@ -59,4 +60,30 @@ UPSERT INTO auth_records (kind, record_id, payload, expires_at) VALUES ($kind, $
 func (tx authTx) Delete(ctx context.Context, kind string, id []byte) error {
 	return tx.Exec(ctx, authKey+`DELETE FROM auth_records WHERE kind = $kind AND record_id = $id;`,
 		query.WithParameters(sdk.ParamsBuilder().Param("$kind").Text(kind).Param("$id").Bytes(id).Build()))
+}
+
+func (tx authTx) List(ctx context.Context, kind string) ([]port.AuthRow, error) {
+	rs, err := tx.QueryResultSet(ctx, `DECLARE $kind AS Utf8;
+ SELECT record_id,payload FROM auth_records
+ WHERE kind=$kind AND (expires_at IS NULL OR expires_at>CurrentUtcTimestamp())
+ ORDER BY record_id DESC LIMIT 201;`, query.WithParameters(sdk.ParamsBuilder().Param("$kind").Text(kind).Build()))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close(ctx) }()
+	var rows []port.AuthRow
+	for {
+		row, err := rs.NextRow(ctx)
+		if errors.Is(err, io.EOF) {
+			return rows, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var entry port.AuthRow
+		if err = row.Scan(&entry.ID, &entry.Payload); err != nil {
+			return nil, err
+		}
+		rows = append(rows, entry)
+	}
 }

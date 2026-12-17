@@ -30,6 +30,7 @@ export default defineConfig(({ command, mode }) => {
       "worker-src 'self' blob:",
       "style-src 'self'",
       "img-src 'self' data:",
+      "manifest-src 'self'",
       "font-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",

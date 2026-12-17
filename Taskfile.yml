@@ -356,6 +356,8 @@ tasks:
     dotenv: ['{{.ROOT_DIR}}/.secrets/{{.ENV}}.outputs.env']
     cmds:
       - pnpm --filter @coffeechat/web run build --mode {{.ENV}}
+      - mkdir -p web/dist/admin
+      - cp web/dist/index.html web/dist/admin/index.html
       - task: web:upload
 
   web:upload:
