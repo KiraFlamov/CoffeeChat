@@ -1,0 +1,390 @@
+.adm {
+  --ink: #30251f;
+  --muted: #786960;
+  --line: #e6dcd0;
+  --accent: #904128;
+  --panel: #fffefa;
+  --bg: #f8f4ec;
+  --soft: #f7e6d7;
+  color: var(--ink);
+  background: var(--bg);
+  min-height: 100svh;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+.adm button,
+.adm input,
+.adm select,
+.adm textarea {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 15px;
+  min-height: 44px;
+  background: var(--panel);
+  color: var(--ink);
+  max-width: 100%;
+  font-size: 16px;
+}
+.adm button,
+.adm summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+}
+.adm button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.adm button.solid {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+.adm button.warn {
+  color: #a73527;
+}
+.adm button:hover {
+  border-color: var(--accent);
+}
+.adm :focus-visible {
+  outline: 3px solid #d87b43;
+  outline-offset: 3px;
+}
+.adm p {
+  color: var(--muted);
+  margin: 7px 0 15px;
+  overflow-wrap: anywhere;
+}
+.adm h1,
+.adm h2,
+.adm h3 {
+  font-weight: 730;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.adm h1 {
+  font-size: clamp(25px, 4vw, 36px);
+}
+.adm h2 {
+  font-size: 21px;
+  margin: 26px 0 16px;
+}
+.adm h3 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.adm section,
+.adm article,
+.adm dialog {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.adm section h2,
+.adm dialog h2 {
+  margin-top: 0;
+}
+.adm code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  letter-spacing: 0.015em;
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+  max-width: 40em;
+  margin: 10px 0;
+}
+.adm input,
+.adm textarea {
+  width: 100%;
+  margin: 12px 0;
+}
+.adm textarea {
+  font: 13px/1.5 monospace;
+  height: 92px;
+}
+.adm .notice,
+.adm [role='alert'] {
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+  color: var(--ink);
+}
+.admin-brand {
+  display: flex;
+  align-items: center;
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  font-weight: 770;
+  gap: 6px;
+}
+.admin-brand small {
+  color: var(--accent);
+  letter-spacing: 0;
+  font-size: 12px;
+  background: var(--soft);
+  padding: 4px 8px;
+  border-radius: 20px;
+}
+.gate {
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+.gate section {
+  max-width: 460px;
+  width: 100%;
+  text-align: center;
+  padding: clamp(20px, 5vw, 36px);
+  box-shadow: 0 12px 55px #492c260d;
+}
+.gate section > svg {
+  width: 200px;
+  margin: 20px auto;
+}
+.gate .admin-brand {
+  justify-content: center;
+}
+.gate h1 {
+  font-size: 28px;
+}
+.gate .solid {
+  width: 100%;
+  font-size: 16px;
+  margin: 10px 0 20px;
+}
+.gate details {
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+}
+.gate a {
+  font-size: 14px;
+  color: var(--muted);
+  text-decoration: underline;
+}
+.board {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+}
+.adm aside {
+  background: var(--panel);
+  padding: 32px 18px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  position: sticky;
+  top: 0;
+  height: 100svh;
+}
+.adm nav {
+  flex: 1;
+}
+.adm nav button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  margin: 4px 0;
+  color: var(--muted);
+}
+.adm nav button[aria-current],
+.adm nav button:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.adm nav svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.adm nav b {
+  margin-left: auto;
+}
+.adm main {
+  width: 100%;
+  min-width: 0;
+  max-width: 1120px;
+  padding: 40px 5%;
+  margin: auto auto 0;
+  align-self: start;
+  margin-top: 0;
+}
+.adm header,
+.adm article,
+.adm .feature,
+.adm .ticket,
+.adm .actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.adm header small {
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 0.15em;
+}
+.adm .actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adm article > div,
+.adm .ticket > div {
+  min-width: 0;
+}
+.adm .metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 25px 0;
+}
+.adm .metrics button {
+  text-align: left;
+  color: var(--muted);
+  padding: 18px;
+}
+.adm strong {
+  display: block;
+  font-size: 32px;
+  color: var(--ink);
+  font-weight: 650;
+}
+.adm .feature {
+  background: #462b24;
+  color: #fff7e9;
+  padding: 22px 5%;
+  border-radius: 20px;
+}
+.adm .feature svg {
+  width: 32%;
+  max-width: 205px;
+}
+.adm .feature h2 {
+  font-size: 25px;
+  margin: 0;
+}
+.adm .feature p {
+  color: #efd3b9;
+}
+.adm .ticket {
+  margin-top: 18px;
+}
+.adm .ticket svg {
+  flex: none;
+}
+.adm .empty {
+  border: 1px dashed var(--line);
+  text-align: center;
+  padding: 35px;
+  border-radius: 15px;
+}
+.adm dialog {
+  margin: auto;
+  color: var(--ink);
+  width: min(94%, 470px);
+  padding: 24px;
+}
+.adm dialog::backdrop {
+  background: #23130985;
+}
+@media (max-width: 940px) {
+  .board {
+    display: block;
+  }
+  .adm aside {
+    height: auto;
+    position: static;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .adm aside > button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .admin-brand {
+    font-size: 17px;
+  }
+  .adm nav {
+    grid-column: 1/-1;
+    grid-row: 2;
+    display: flex;
+    overflow: auto;
+    gap: 4px;
+  }
+  .adm nav button {
+    white-space: nowrap;
+    flex: none;
+    width: auto;
+    padding: 9px;
+  }
+  .adm main {
+    padding: 22px 16px 70px;
+  }
+}
+@media (max-width: 650px) {
+  .adm .metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .adm .metrics button {
+    padding: 12px;
+  }
+  .adm .feature svg {
+    display: none;
+  }
+  .adm article,
+  .adm .ticket {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .adm article,
+  .adm section {
+    padding: 16px;
+  }
+  .adm .ticket svg {
+    margin: auto;
+  }
+  .adm header {
+    flex-wrap: wrap;
+  }
+  .adm h1 {
+    font-size: 24px;
+  }
+  .adm aside .admin-brand span {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .adm {
+    --ink: #f9eee4;
+    --muted: #cbb6a5;
+    --line: #513e36;
+    --accent: #bd5838;
+    --panel: #2b211e;
+    --bg: #201918;
+    --soft: #4b3027;
+    color-scheme: dark;
+  }
+  .adm button.warn,
+  .adm nav button[aria-current],
+  .adm header small,
+  .admin-brand small {
+    color: #ffb28e;
+  }
+}

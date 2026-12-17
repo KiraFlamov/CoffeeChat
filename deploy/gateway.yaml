@@ -28,6 +28,71 @@ paths:
         type: serverless_containers
         container_id: ${container_id}
         service_account_id: ${gateway_sa_id}
+  /admin:
+    get:
+      operationId: getAdmin0
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headAdmin0
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /admin/:
+    get:
+      operationId: getAdmin1
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headAdmin1
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /admin.webmanifest:
+    get:
+      operationId: getAdmin2
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headAdmin2
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /admin-192.png:
+    get:
+      operationId: getAdmin3
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headAdmin3
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /admin-512.png:
+    get:
+      operationId: getAdmin4
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headAdmin4
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
   /index.html:
     get:
       operationId: getWeb1
@@ -108,6 +173,14 @@ paths:
         service_account_id: ${gateway_sa_id}
 
 %{ if auth_enabled }
+  /admin-api:
+    post:
+      operationId: administrator
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+
   /coffeechat.v1.AuthService/{method}:
     parameters:
       - in: path

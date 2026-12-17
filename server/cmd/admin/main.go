@@ -1,5 +1,7 @@
 // Команда admin применяет миграции, выпускает инвайты и подписывает привязки устройств.
 //
+//	admin inspect <public-request>
+//	admin grant|retire <public-request>  (seed через stdin)
 //	admin migrate
 //	admin invite
 //	admin fingerprint <binding.json>
@@ -48,6 +50,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
+	if len(args) == 2 && (args[0] == "grant" || args[0] == "retire" || args[0] == "inspect") {
+		return delegate(args[0], args[1], os.Stdin, os.Stdout)
+	}
 	if len(args) == 2 && args[0] == "fingerprint" {
 		return fingerprint(args[1], os.Getenv("COFFEECHAT_ADMIN_PUBLIC_KEY"), os.Stdout)
 	}

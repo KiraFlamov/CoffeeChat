@@ -131,46 +131,52 @@ func (a *Auth) ApproveEnrollment(ctx context.Context, device *v1.ApprovedDevice)
 		return nil, ErrAuthDenied
 	}
 	return authResult(ctx, a, func(ctx context.Context, tx port.AuthTx) (*v1.ApproveEnrollmentResponse, error) {
-		// Read the permanent record first so approval retries outlive the invite.
-		approved, err := authRead[*v1.ApprovedDevice](ctx, tx, "device", binding.GetDeviceId())
-		if err == nil {
-			if !bytes.Equal(a.bindingBytes("coffeechat/device/v1", approved.GetBinding()), message) ||
-				!bytes.Equal(approved.GetAdminSignature(), device.GetAdminSignature()) {
-				return nil, ErrAuthState
-			}
-			return &v1.ApproveEnrollmentResponse{Device: approved}, nil
-		}
-		if !errors.Is(err, port.ErrNotFound) {
-			return nil, err
-		}
-		record, err := authRead[enrollmentRecord](ctx, tx, "enrollment", binding.GetEnrollmentId())
-		if err != nil {
-			return nil, err
-		}
-		if len(record.Proof) == 0 || !bytes.Equal(a.bindingBytes("coffeechat/device/v1", record.Binding), message) {
-			return nil, ErrAuthState
-		}
-		invite, err := authRead[inviteRecord](ctx, tx, "invite", record.InviteHash)
-		if err != nil {
-			return nil, err
-		}
-		if len(invite.Redeemed) != 0 {
-			return nil, ErrAuthState
-		}
-		invite.Redeemed = binding.GetEnrollmentId()
-		record.Approval = device.GetAdminSignature()
-		if err = authWrite(ctx, tx, "invite", record.InviteHash, invite, &invite.Expires); err != nil {
-			return nil, err
-		}
-		// Одобренное устройство может впервые прочитать ответ после истечения инвайта.
-		if err = authWrite(ctx, tx, "enrollment", binding.GetEnrollmentId(), record, nil); err != nil {
-			return nil, err
-		}
-		// Persist the binding from the proven request, excluding unknown incoming fields.
-		approved = &v1.ApprovedDevice{Binding: record.Binding, AdminSignature: record.Approval}
-		err = authWrite(ctx, tx, "device", binding.GetDeviceId(), approved, nil)
-		return &v1.ApproveEnrollmentResponse{Device: approved}, err
+		return a.approve(ctx, tx, device)
 	})
+}
+
+func (a *Auth) approve(ctx context.Context, tx port.AuthTx, device *v1.ApprovedDevice) (*v1.ApproveEnrollmentResponse, error) {
+	binding := device.GetBinding()
+	message := a.bindingBytes("coffeechat/device/v1", binding)
+	// Read the permanent record first so approval retries outlive the invite.
+	approved, err := authRead[*v1.ApprovedDevice](ctx, tx, "device", binding.GetDeviceId())
+	if err == nil {
+		if !bytes.Equal(a.bindingBytes("coffeechat/device/v1", approved.GetBinding()), message) ||
+			!bytes.Equal(approved.GetAdminSignature(), device.GetAdminSignature()) {
+			return nil, ErrAuthState
+		}
+		return &v1.ApproveEnrollmentResponse{Device: approved}, nil
+	}
+	if !errors.Is(err, port.ErrNotFound) {
+		return nil, err
+	}
+	record, err := authRead[enrollmentRecord](ctx, tx, "enrollment", binding.GetEnrollmentId())
+	if err != nil {
+		return nil, err
+	}
+	if len(record.Proof) == 0 || !bytes.Equal(a.bindingBytes("coffeechat/device/v1", record.Binding), message) {
+		return nil, ErrAuthState
+	}
+	invite, err := authRead[inviteRecord](ctx, tx, "invite", record.InviteHash)
+	if err != nil {
+		return nil, err
+	}
+	if len(invite.Redeemed) != 0 {
+		return nil, ErrAuthState
+	}
+	invite.Redeemed = binding.GetEnrollmentId()
+	record.Approval = device.GetAdminSignature()
+	if err = authWrite(ctx, tx, "invite", record.InviteHash, invite, &invite.Expires); err != nil {
+		return nil, err
+	}
+	// Одобренное устройство может впервые прочитать ответ после истечения инвайта.
+	if err = authWrite(ctx, tx, "enrollment", binding.GetEnrollmentId(), record, nil); err != nil {
+		return nil, err
+	}
+	// Persist the binding from the proven request, excluding unknown incoming fields.
+	approved = &v1.ApprovedDevice{Binding: record.Binding, AdminSignature: record.Approval}
+	err = authWrite(ctx, tx, "device", binding.GetDeviceId(), approved, nil)
+	return &v1.ApproveEnrollmentResponse{Device: approved}, err
 }
 
 func (a *Auth) GetEnrollmentStatus(ctx context.Context, req *v1.GetEnrollmentStatusRequest) (*v1.GetEnrollmentStatusResponse, error) {

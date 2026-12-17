@@ -19,6 +19,7 @@ func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Hand
 	}
 	mux := http.NewServeMux()
 	mux.Handle(httpapi.NewAuthHandler(auth, origin))
+	mux.Handle(httpapi.NewAdminHandler(auth, origin))
 	mux.Handle(httpapi.NewDirectoryHandler(auth, origin))
 	connections := hub.New()
 	mux.Handle(httpapi.NewJournalHandler(auth, origin, connections))

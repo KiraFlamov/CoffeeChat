@@ -1,3 +1,4 @@
+import { verifyDelegate } from './delegation';
 import type { DeviceBinding } from '@coffeechat/proto/coffeechat/v1/auth_pb';
 
 export function decode(value: string) {
@@ -65,10 +66,10 @@ export async function verifyApproval(
   bytes: Uint8Array<ArrayBuffer>,
 ) {
   const raw = decode(signature);
-  if (raw.length !== 64) throw Error('invalid');
   const admin = await crypto.subtle.importKey('raw', decode(adminKey), 'Ed25519', false, [
     'verify',
   ]);
+  if (raw.length !== 64) return verifyDelegate(admin, raw, bytes);
   if (!(await crypto.subtle.verify('Ed25519', admin, raw, bytes))) throw Error('invalid');
 }
 

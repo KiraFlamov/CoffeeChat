@@ -17,7 +17,14 @@ if (window.top !== window.self) {
 } else {
   const config = { ...loadConfig(), adminKey: import.meta.env.VITE_ADMIN_PUBLIC_KEY ?? '' };
   if (import.meta.env.MODE === 'prod' && location.origin !== config.apiUrl) {
-    location.replace(config.apiUrl);
+    location.replace(config.apiUrl + (location.pathname.startsWith('/admin') ? '/admin' : ''));
+  } else if (
+    ['/admin', '/admin/'].includes(location.pathname) ||
+    new URLSearchParams(location.search).has('admin')
+  ) {
+    void import('./Admin').then(({ default: Admin }) =>
+      createRoot(root).render(<Admin config={config} />),
+    );
   } else {
     createRoot(root).render(
       <StrictMode>

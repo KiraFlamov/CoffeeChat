@@ -134,7 +134,7 @@ func plan(dir string) ([]upload, error) {
 		return nil, errors.New("каталог сборки пуст")
 	}
 	sort.SliceStable(uploads, func(i, j int) bool {
-		iPage, jPage := uploads[i].key == "index.html", uploads[j].key == "index.html"
+		iPage, jPage := path.Base(uploads[i].key) == "index.html", path.Base(uploads[j].key) == "index.html"
 		if iPage != jPage {
 			return jPage
 		}
