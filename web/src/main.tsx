@@ -16,13 +16,17 @@ if (window.top !== window.self) {
   root.textContent = 'Откройте CoffeeChat в отдельной вкладке.';
 } else {
   const config = { ...loadConfig(), adminKey: import.meta.env.VITE_ADMIN_PUBLIC_KEY ?? '' };
-  createRoot(root).render(
-    <StrictMode>
-      {new URLSearchParams(location.search).has('status') ? (
-        <App deps={createBrowserDeps(config)} />
-      ) : (
-        <SignIn config={config} />
-      )}
-    </StrictMode>,
-  );
+  if (import.meta.env.MODE === 'prod' && location.origin !== config.apiUrl) {
+    location.replace(config.apiUrl);
+  } else {
+    createRoot(root).render(
+      <StrictMode>
+        {new URLSearchParams(location.search).has('status') ? (
+          <App deps={createBrowserDeps(config)} />
+        ) : (
+          <SignIn config={config} />
+        )}
+      </StrictMode>,
+    );
+  }
 }

@@ -296,6 +296,13 @@ func checkWeb(ctx context.Context, client *http.Client, cfg config) (string, err
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("код ответа %d, ожидался 200", resp.StatusCode)
 	}
+	if cfg.apiURL == cfg.webURL {
+		for name, want := range map[string]string{"Content-Security-Policy": "frame-ancestors 'none'", "Strict-Transport-Security": "max-age=", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Permissions-Policy": "camera=()"} {
+			if !strings.Contains(resp.Header.Get(name), want) {
+				return "", fmt.Errorf("заголовок %s: ожидалось %s", name, want)
+			}
+		}
+	}
 	page, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
 		return "", fmt.Errorf("чтение страницы: %w", err)

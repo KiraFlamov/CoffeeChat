@@ -215,6 +215,7 @@ tasks:
             -var image_tag={{.COMMIT}}
             -var "gateway_enabled=$(v=$(terraform output -raw gateway_enabled 2>/dev/null || true); echo "${v:-true}")"
       - task: deploy:outputs
+      - task: deploy:bind-web
       - task: deploy:publish
 
   deploy:guard:
@@ -281,8 +282,19 @@ tasks:
             -var "image_tag=$(terraform output -raw image_tag 2>/dev/null || true)"
             -var gateway_enabled=true
       - task: deploy:outputs
+      - task: deploy:bind-web
       - task: deploy-web
       - task: smoke
+
+  deploy:bind-web:
+    internal: true
+    dotenv: ['{{.ROOT_DIR}}/.secrets/{{.ENV}}.outputs.env']
+    cmds:
+      - |
+        if [ "{{.ENV}}" = prod ] && [ -n "$API_URL" ] && [ "$WEB_URL" != "$API_URL" ]; then
+          task tf ENV=prod "ARGS=apply -input=false -auto-approve -var image_tag=$(task --silent tf ENV=prod 'ARGS=output -raw image_tag')" &&
+          task deploy:outputs ENV=prod
+        fi
 
   tf:
     desc: 'Terraform для стенда: task tf ENV=staging -- plan'
@@ -294,7 +306,11 @@ tasks:
       YC_TOKEN: &iam_token
         sh: 'if [ -n "$YC_IAM_TOKEN" ]; then echo "$YC_IAM_TOKEN"; else yc iam create-token; fi'
     cmds:
-      - terraform {{.ARGS | default .CLI_ARGS}}
+      - |
+        if [ "{{.ENV}}" = prod ]; then
+          export TF_VAR_frontend_gateway="$(terraform output -raw api_url 2>/dev/null || true)"
+        fi
+        terraform {{.ARGS | default .CLI_ARGS}}
 
   deploy:outputs:
     desc: Записать адреса стенда из Terraform в файлы для остальных команд

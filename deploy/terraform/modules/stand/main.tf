@@ -17,9 +17,10 @@ data "yandex_resourcemanager_folder" "this" {
 }
 
 locals {
-  folder_id  = data.yandex_resourcemanager_folder.this.id
-  name       = "coffeechat"
-  web_origin = "https://${var.web_bucket}.website.yandexcloud.net"
+  folder_id      = data.yandex_resourcemanager_folder.this.id
+  name           = "coffeechat"
+  storage_origin = "https://${var.web_bucket}.website.yandexcloud.net"
+  web_origin     = var.frontend_gateway != "" ? var.frontend_gateway : local.storage_origin
   # Контейнер и шлюз создаются, только когда в реестре уже есть образ.
   deploy_app = var.image_tag != ""
   # Шлюз — единственный вход снаружи. Без него контейнер и база на месте, но недоступны.
@@ -135,6 +136,8 @@ resource "yandex_serverless_container" "server" {
     url = "${local.image_repo}:${var.image_tag}"
     environment = merge({
       YDB_DSN = yandex_ydb_database_serverless.this.ydb_full_endpoint
+      }, var.frontend_gateway == "" ? {} : {
+      COFFEECHAT_STATIC_ORIGIN = local.storage_origin
       }, var.admin_public_key == "" ? {} : {
       COFFEECHAT_ADMIN_PUBLIC_KEY = var.admin_public_key
       COFFEECHAT_WEB_ORIGIN       = local.web_origin
@@ -167,6 +170,7 @@ resource "yandex_api_gateway" "this" {
     web_origin    = local.web_origin
     container_id  = yandex_serverless_container.server[0].id
     gateway_sa_id = yandex_iam_service_account.gateway.id
+    serve_web     = var.frontend_gateway != ""
     auth_enabled  = var.admin_public_key != ""
   })
 

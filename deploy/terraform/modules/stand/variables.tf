@@ -53,3 +53,13 @@ variable "admin_public_key" {
     error_message = "Укажите открытый ключ Ed25519 в base64url без заполнения."
   }
 }
+
+variable "frontend_gateway" {
+  description = "HTTPS-адрес действующего шлюза для раздачи клиента с защитными заголовками."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.frontend_gateway == "" || can(regex("^https://[a-z0-9.-]+[.]apigw[.]yandexcloud[.]net$", var.frontend_gateway))
+    error_message = "Ожидается HTTPS-адрес API Gateway."
+  }
+}

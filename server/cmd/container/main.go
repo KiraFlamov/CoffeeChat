@@ -97,7 +97,12 @@ func run(ctx context.Context) error {
 		return errors.New("COFFEECHAT_WEB_ORIGIN is not set")
 	}
 	slog.Info("server started", "port", port, "version", version.String())
-	return serve(ctx, port, withAuthRoutes(newHandler(system), auth, origin))
+	handler := withAuthRoutes(newHandler(system), auth, origin)
+	const storage = "https://coffeechat.website.yandexcloud.net"
+	if os.Getenv("COFFEECHAT_STATIC_ORIGIN") == storage {
+		handler = withWeb(handler, storage, webClient())
+	}
+	return serve(ctx, port, handler)
 }
 
 // serve слушает порт и обслуживает запросы до отмены ctx, затем мягко останавливается.
@@ -108,6 +113,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
 	})
