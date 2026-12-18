@@ -223,6 +223,20 @@ paths:
         container_id: ${container_id}
         service_account_id: ${gateway_sa_id}
 
+  /coffeechat.v1.GroupService/{method}:
+    parameters:
+      - in: path
+        name: method
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: groupService
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+
   /ws/chat:
     x-yc-apigateway-websocket-connect:
       x-yc-apigateway-integration:

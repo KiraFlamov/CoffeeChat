@@ -78,6 +78,7 @@ cubes:
   - name: ci-test
     script:
       - task test:cover
+      - VITE_CHAOS=full pnpm --filter @coffeechat/crypto test groups.test.ts -t chaos
       - task test:image
 
   - name: ci-test-store

@@ -1,3 +1,4 @@
+import { useRooms } from './Rooms';
 import { Conversation, useMessages } from './Conversation';
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import type { CryptoWorker } from '@coffeechat/crypto';
@@ -88,6 +89,13 @@ export function Chats({
     : network === 'error'
       ? t.error
       : '';
+  const rooms = useRooms({ worker, device, lang, offline, reload });
+  const conversation = rooms.conversation(current, () => select(''));
+  if (current?.events && conversation) return conversation;
+  if (!current) {
+    const group = rooms.conversation();
+    if (group) return group;
+  }
   if (current)
     return (
       <Conversation
@@ -115,6 +123,7 @@ export function Chats({
       >
         {copied ? t.copied : t.copy}
       </button>
+      {rooms.panel}
       <h2>{t.title}</h2>
       {notice && <p role="status">{notice}</p>}
       <label>
@@ -141,7 +150,15 @@ export function Chats({
       >
         {t.create}
       </button>
-      <button type="button" className="textButton" disabled={busy} onClick={() => void sync()}>
+      <button
+        type="button"
+        className="textButton"
+        disabled={busy}
+        onClick={() => {
+          rooms.refresh();
+          void sync();
+        }}
+      >
         {t.refresh}
       </button>
       <div aria-live="polite">

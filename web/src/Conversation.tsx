@@ -33,7 +33,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
           revision = status.revision;
           const updated = await api.messages(online);
           interval = event || retries ? 45000 : Math.min(180000, interval * 2);
-          next = Date.now() + interval;
+          next = Date.now() + (online && updated.some((t) => t.receiptsPending) ? 5000 : interval);
           setThreads(updated);
           retries = 0;
           setNetwork(online ? 'online' : 'offline');
@@ -105,7 +105,7 @@ export function Conversation({
   notice,
   retry,
 }: {
-  thread: Thread;
+  thread: Pick<Thread, 'peer' | 'lines' | 'group'>;
   lang: keyof typeof copy;
   back: () => void;
   send: (group: string, text: string) => Promise<void>;

@@ -271,6 +271,7 @@ type ReadJournalRequest struct {
 	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`     // Журнал, доступный устройству.
 	AfterSeq      uint64                 `protobuf:"varint,2,opt,name=after_seq,json=afterSeq,proto3" json:"after_seq,omitempty"` // Последняя непрерывно сохранённая запись.
 	Limit         uint32                 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`                       // Максимум записей, дополнительно ограничен сервером.
+	JoinId        []byte                 `protobuf:"bytes,4,opt,name=join_id,json=joinId,proto3" json:"join_id,omitempty"`        // Текущее вступление в группу. Пусто для личного чата.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -324,6 +325,13 @@ func (x *ReadJournalRequest) GetLimit() uint32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *ReadJournalRequest) GetJoinId() []byte {
+	if x != nil {
+		return x.JoinId
+	}
+	return nil
 }
 
 type ReadJournalResponse struct {
@@ -560,6 +568,7 @@ type AdvanceCursorRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	Seq           uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
+	JoinId        []byte                 `protobuf:"bytes,3,opt,name=join_id,json=joinId,proto3" json:"join_id,omitempty"` // Старый запрос не продвигает курсор нового вступления.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -606,6 +615,13 @@ func (x *AdvanceCursorRequest) GetSeq() uint64 {
 		return x.Seq
 	}
 	return 0
+}
+
+func (x *AdvanceCursorRequest) GetJoinId() []byte {
+	if x != nil {
+		return x.JoinId
+	}
+	return nil
 }
 
 type AdvanceCursorResponse struct {
@@ -673,11 +689,12 @@ const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x02 \x01(\fR\tmessageId\x12\x10\n" +
-	"\x03seq\x18\x03 \x01(\x04R\x03seq\"b\n" +
+	"\x03seq\x18\x03 \x01(\x04R\x03seq\"{\n" +
 	"\x12ReadJournalRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1b\n" +
 	"\tafter_seq\x18\x02 \x01(\x04R\bafterSeq\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\rR\x05limit\"g\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\x12\x17\n" +
+	"\ajoin_id\x18\x04 \x01(\fR\x06joinId\"g\n" +
 	"\x13ReadJournalResponse\x125\n" +
 	"\aentries\x18\x01 \x03(\v2\x1b.coffeechat.v1.JournalEntryR\aentries\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"3\n" +
@@ -688,10 +705,11 @@ const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\x12SendMessageRequest\x123\n" +
 	"\benvelope\x18\x01 \x01(\v2\x17.coffeechat.v1.EnvelopeR\benvelope\"?\n" +
 	"\x13SendMessageResponse\x12(\n" +
-	"\x03ack\x18\x01 \x01(\v2\x16.coffeechat.v1.SendAckR\x03ack\"C\n" +
+	"\x03ack\x18\x01 \x01(\v2\x16.coffeechat.v1.SendAckR\x03ack\"\\\n" +
 	"\x14AdvanceCursorRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x10\n" +
-	"\x03seq\x18\x02 \x01(\x04R\x03seq\")\n" +
+	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x17\n" +
+	"\ajoin_id\x18\x03 \x01(\fR\x06joinId\")\n" +
 	"\x15AdvanceCursorResponse\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq*Z\n" +
 	"\tEntryKind\x12\x1a\n" +

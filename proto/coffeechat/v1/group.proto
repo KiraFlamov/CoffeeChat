@@ -1,0 +1,150 @@
+syntax = "proto3";
+package coffeechat.v1;
+
+import "coffeechat/v1/auth.proto";
+import "coffeechat/v1/journal.proto";
+
+service GroupService {
+  rpc EnableChatEvents(EnableChatEventsRequest) returns (EnableChatEventsResponse);
+  rpc CloseGroup(CloseGroupRequest) returns (CloseGroupResponse);
+  rpc CommitGroup(CommitGroupRequest) returns (CommitGroupResponse);
+  rpc ReadGroupWelcomes(ReadGroupWelcomesRequest) returns (ReadGroupWelcomesResponse);
+  rpc AckGroupWelcome(AckGroupWelcomeRequest) returns (AckGroupWelcomeResponse);
+  rpc RequestLeave(RequestLeaveRequest) returns (RequestLeaveResponse);
+  rpc GetGroupState(GetGroupStateRequest) returns (GetGroupStateResponse);
+}
+
+message EnableChatEventsRequest {
+  uint32 version = 1; // 2, одноразовое подтверждение поддержки устройством сессии.
+}
+message EnableChatEventsResponse {
+  uint32 version = 1; // Сохранённая версия устройства.
+}
+message CloseGroupRequest {
+  bytes group_id = 1; // Только владелец, оставшийся один.
+  bytes request_id = 2; // Идемпотентность закрытия.
+  uint64 expected_epoch = 3; // Защита от одновременного Add.
+}
+message CloseGroupResponse {}
+
+enum GroupAction {
+  GROUP_ACTION_UNSPECIFIED = 0; // Отклонить.
+  GROUP_ACTION_CREATE = 1; // Из эпохи 0, создатель плюс 1–9 устройств.
+  GROUP_ACTION_ADD = 2; // Пригласить одно устройство.
+  GROUP_ACTION_REMOVE = 3; // Исключить одно устройство.
+  GROUP_ACTION_TRANSFER = 4; // Сменить владельца без изменения состава.
+  GROUP_ACTION_ROTATE = 5; // Обновить ключи без изменения состава.
+}
+
+message GroupChange {
+  GroupAction action = 1; // Семантика подписанного commit.
+  bytes target_device = 2; // Цель Remove или Transfer, иначе пусто.
+  bytes owner_after = 3; // Устройство владельца после применения.
+  repeated bytes members_after = 4; // Уникальные ID после операции в порядке байтов.
+  repeated bytes package_refs = 5; // Ссылки добавленных, в порядке их ID.
+  repeated bytes join_ids_after = 6; // По одному ID вступления на каждый members_after, в том же порядке.
+}
+
+message GroupCommitContext {
+  bytes message_id = 1; // ID конверта, ровно 16 байт.
+  bytes change = 2; // Исходная сериализация GroupChange.
+  repeated ApprovedDevice additions = 3; // Подписанные привязки новых участников.
+  RequestLeaveRequest leave = 4; // Только при добровольном выходе, входит в AAD.
+}
+
+message CommitGroupRequest {
+  Envelope envelope = 1; // COMMIT, исходная эпоха и уникальный ID.
+  bytes context = 2; // Точные байты GroupCommitContext из MLS AAD.
+  bytes welcome = 3; // Общий MLS Welcome только для Create и Add.
+  repeated bytes claim_ids = 4; // Брони ClaimKeyPackage по порядку package_refs.
+}
+
+message CommitGroupResponse {
+  SendAck ack = 1; // Стабильный seq принятой операции.
+  uint64 epoch_after = 2; // Эпоха сразу после этой операции.
+}
+
+message GroupWelcome {
+  bytes group_id = 1; // ID группы, 16 байт.
+  bytes commit_id = 2; // ID именно этого вступления.
+  uint64 join_seq = 3; // Номер принятого commit, начальный курсор.
+  uint64 epoch = 4; // Эпоха после вступления.
+  bytes package_ref = 5; // Одноразовый пакет этого адресата.
+  bytes welcome = 6; // MLS Welcome с деревом.
+  repeated ApprovedDevice devices = 7; // Подписанные привязки на момент вступления.
+  bytes owner_device = 8; // Сверяется с автором Welcome и данными группы.
+  bytes context = 9; // Точные байты GroupCommitContext для сверки с подписанным GroupInfo.
+}
+
+message ReadGroupWelcomesRequest {
+  bytes page_token = 1; // Пусто для начала. Адресат из сессии.
+}
+message ReadGroupWelcomesResponse {
+  repeated GroupWelcome items = 1; // Ограниченная пачка без удаления.
+  bytes next_page_token = 2; // Пусто для последней страницы.
+}
+message AckGroupWelcomeRequest {
+  bytes group_id = 1; // Группа из Welcome.
+  bytes commit_id = 2; // Запоздалый ACK не удаляет новое вступление.
+}
+message AckGroupWelcomeResponse {}
+
+message RequestLeaveRequest {
+  bytes group_id = 1; // Выходит только устройство из сессии.
+  bytes join_id = 2; // Commit текущего вступления.
+  bytes request_id = 3; // Идемпотентность запроса.
+  bytes device_id = 4; // Совпадает с устройством сессии при RequestLeave.
+  bytes signature = 5; // Подпись выхода по ADR-008.
+}
+message RequestLeaveResponse {
+  bool pending = 1; // Нужен Remove другого участника.
+}
+message GetGroupStateRequest {
+  bytes group_id = 1; // Только доступный участнику чат.
+}
+message GetGroupStateResponse {
+  uint64 epoch = 1; // Подсказка для синхронизации, не замена MLS.
+  uint64 last_seq = 2; // Верхняя граница журнала.
+  repeated ApprovedDevice devices = 3; // Привязки действующих устройств.
+  bytes owner_device = 4; // Сверить с подтверждённым журналом.
+  repeated bytes pending_removals = 5; // Выходы и отзывы, ожидающие Remove.
+  bytes join_id = 6; // ID текущего вступления вызывающего устройства.
+  uint64 join_seq = 7; // Нижняя граница доступа.
+  uint32 event_version = 8; // Минимум по устройствам, 1 для старых личных чатов.
+  repeated RequestLeaveRequest pending_leaves = 9; // Проверяемые запросы для добровольных выходов.
+}
+
+// Следующие типы сериализуются только внутри MLS Application.
+message ChatEvent {
+  oneof body {
+    ChatText text = 1; // Новое сообщение либо ответ.
+    ChatEdit edit = 2; // Новая редакция своего текста.
+    ChatDelete delete = 3; // Удаление своего текста.
+    ChatReaction reaction = 4; // Явная установка или снятие.
+    ChatReceipt receipt = 5; // Пакетное подтверждение без ответа на него.
+    ChatTitle title = 6; // Название группы от владельца.
+  }
+}
+message ChatText {
+  string text = 1; // 1–4096 байт UTF-8 после проверки непустоты.
+  bytes reply_to = 2; // ID исходного сообщения либо пусто.
+}
+message ChatEdit {
+  bytes target = 1; // ID исходного текста в этом чате.
+  string text = 2; // Полная замена, тот же лимит.
+}
+message ChatDelete {
+  bytes target = 1; // ID исходного текста.
+}
+message ChatReaction {
+  bytes target = 1; // ID исходного текста.
+  string emoji = 2; // Код из согласованного набора, пусто снимает реакцию.
+}
+message ChatReceipt {
+  uint64 delivered_through = 1; // Локально сохранённый непрерывный диапазон.
+  optional uint64 read_through = 2; // Отсутствует при отключённых отметках.
+  optional uint64 read_from = 3; // Вместе с read_through, включая границы.
+}
+message ChatTitle {
+  string title = 1; // 1–128 байт UTF-8, без управляющих символов.
+}

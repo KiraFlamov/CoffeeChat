@@ -248,6 +248,9 @@ func (a *Auth) change(ctx context.Context, tx port.AuthTx, r AdminRequest, out *
 				return err
 			}
 		} else {
+			if err := clearGroupInbox(ctx, tx, id); err != nil {
+				return err
+			}
 			if err := tx.Delete(ctx, "mls-pool", id); err != nil {
 				return err
 			}

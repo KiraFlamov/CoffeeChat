@@ -31,6 +31,7 @@ message ReadJournalRequest {
   bytes group_id = 1; // Журнал, доступный устройству.
   uint64 after_seq = 2; // Последняя непрерывно сохранённая запись.
   uint32 limit = 3; // Максимум записей, дополнительно ограничен сервером.
+  bytes join_id = 4; // Текущее вступление в группу. Пусто для личного чата.
 }
 
 message ReadJournalResponse {
@@ -66,6 +67,7 @@ message SendMessageResponse {
 message AdvanceCursorRequest {
   bytes group_id = 1;
   uint64 seq = 2;
+  bytes join_id = 3; // Старый запрос не продвигает курсор нового вступления.
 }
 
 message AdvanceCursorResponse {

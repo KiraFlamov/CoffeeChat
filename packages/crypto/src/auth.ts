@@ -1,7 +1,13 @@
 import { changedGroups, checkpoint, enqueue, exchange, preview } from './journal';
 import { self } from './direct';
 import type { Identity } from './vault';
+import { id } from './protocol';
 import { synchronize } from './directory';
+import { createRoom } from './group-create';
+import { groupList } from './groups';
+import { GroupService } from '@coffeechat/proto/coffeechat/v1/group_pb';
+import { DirectoryService } from '@coffeechat/proto/coffeechat/v1/directory_pb';
+import { JournalService } from '@coffeechat/proto/coffeechat/v1/journal_pb';
 import { create, fromBinary, toBinary, fromJsonString, toJsonString } from '@bufbuild/protobuf';
 import {
   AuthService,
@@ -314,7 +320,194 @@ async function locked<T>(
     return rejectAction('directory');
   }
 }
+import {
+  current as currentRoom,
+  work,
+  views,
+  syncRoom,
+  depart,
+  enqueueRoom,
+  decide,
+} from './room-sync';
+import { type Change } from './transition';
+import { type Action, markVisible } from './events';
+import { pairAction, pairFeed } from './journal';
+import { inbox } from './groups';
+function connection(d: Device) {
+  const transport = createConnectTransport({
+    baseUrl: d.config.apiUrl,
+    useBinaryFormat: true,
+    defaultTimeoutMs: 12000,
+  });
+  const options = () => {
+    if (d.stopped || !d.bearer) throw Error('offline');
+    return { headers: d.headers() };
+  };
+  return { transport, options, rpc: createClient(GroupService, transport) };
+}
+async function refreshRoom(group: string, intent?: Change & { people: string; epoch: string }) {
+  await locked(async (d, identity, save) => {
+    const { transport, options } = connection(d);
+    await syncRoom(
+      identity,
+      currentRoom(identity, group),
+      { fp: await d.fingerprint, admin: d.config.adminKey },
+      transport,
+      options,
+      save,
+      intent,
+    );
+  });
+}
 export const authApi = {
+  async enableEvents() {
+    return locked(async (d, identity, save) => {
+      const { rpc, options } = connection(d);
+      for (const chat of identity.direct?.chats ?? []) pairFeed(identity, chat);
+      await save();
+      const response = await rpc.enableChatEvents({ version: 2 }, options());
+      if (response.version !== 2) throw Error('version');
+      identity.events = true;
+      await save();
+      d.revision++;
+    });
+  },
+  async rooms(sync: boolean, checkInbox = false) {
+    const failures: string[] = [];
+    if (sync) {
+      const ids = await locked(async (d, identity, save) => {
+        if (!identity.events) return [];
+        if (checkInbox) {
+          const { rpc, options } = connection(d);
+          if (await inbox(identity, rpc, d.config.adminKey, await d.fingerprint, options, save))
+            failures.push('inbox');
+        }
+        return groupList(identity).map((r) => r.group);
+      });
+      for (const group of ids)
+        try {
+          await refreshRoom(group);
+        } catch {
+          failures.push(group);
+        }
+    }
+    return locked(async (_d, identity) => ({
+      enabled: !!identity.events,
+      reads: !identity.privateReads,
+      receiptsPending: identity.groups?.some((r) => !r.work?.ended && !!r.work?.feed.since),
+      rooms: views(identity),
+      failures,
+      pending: identity.creating?.claims.map((v) => v.peer),
+    }));
+  },
+  async change(group: string, intent: Change & { people: string; epoch: string }) {
+    await refreshRoom(group, intent);
+  },
+  async leave(group: string) {
+    await locked(async (d, i, save) => {
+      await depart(i, currentRoom(i, group), await d.fingerprint);
+      await save();
+      d.revision++;
+    });
+  },
+  async draft(group: string, key: string, confirm?: string) {
+    await locked(async (d, i, save) => {
+      decide(i, currentRoom(i, group), key, confirm);
+      await save();
+      d.revision++;
+    });
+  },
+  async event(group: string, action: Exclude<Action, { kind: 'receipt' }>, confirmed?: string) {
+    return locked(async (d, i, save) => {
+      if (!i.events || String(action.kind) === 'receipt') throw Error('version');
+      const pair = i.direct?.chats.find((c) => c.group === group);
+      if (pair) await pairAction(i, pair, action);
+      else enqueueRoom(i, currentRoom(i, group), action, confirmed);
+      await save();
+      d.revision++;
+    });
+  },
+  async visible(group: string, keys: string[]) {
+    return locked(async (d, i, save) => {
+      if (i.privateReads || !i.events) return;
+      const pair = i.direct?.chats.find((c) => c.group === group);
+      const f = pair ? pairFeed(i, pair) : work(currentRoom(i, group)).feed;
+      const before = f.seen?.length ?? 0;
+      markVisible(f, keys, hex(self(i).deviceId));
+      if ((f.seen?.length ?? 0) !== before) {
+        await save();
+        d.revision++;
+      }
+    });
+  },
+  async readPrivacy(enabled: boolean) {
+    await locked(async (d, i, save) => {
+      i.privateReads = !enabled;
+      if (enabled) {
+        for (const r of i.groups ?? []) work(r).feed.hiddenThrough = r.cursor;
+        for (const c of i.direct?.chats ?? [])
+          if (c.history?.feed) c.history.feed.hiddenThrough = c.history.cursor;
+      }
+      if (!enabled) {
+        for (const r of i.groups ?? []) {
+          const w = work(r);
+          delete w.feed.ranges;
+          for (const q of w.queue)
+            if (q.action.kind === 'receipt' && q.action.from) {
+              if (q.frame) (w.feed.cancelled ??= []).push(encode(await digest(decode(q.frame))));
+              w.feed.since = Date.now();
+            }
+          w.queue = w.queue.filter((q) => q.action.kind !== 'receipt' || !q.action.from);
+        }
+        for (const c of i.direct?.chats ?? []) {
+          const h = c.history;
+          if (!h) continue;
+          if (h.feed) delete h.feed.ranges;
+          for (const q of h.pending)
+            if (h.feed && q.action?.kind === 'receipt' && q.action.from) {
+              (h.feed.cancelled ??= []).push(encode(await digest(decode(q.frame))));
+              h.feed.since = Date.now();
+            }
+          h.pending = h.pending.filter((q) => q.action?.kind !== 'receipt' || !q.action.from);
+        }
+      }
+      await save();
+      d.revision++;
+    });
+  },
+  async localGroups() {
+    return locked(async (_d, identity) => ({
+      groups: groupList(identity),
+      pending: identity.creating?.claims.map((c) => c.peer),
+    }));
+  },
+  async createGroup(peers: string[]) {
+    return locked(async (d, identity, save) => {
+      const transport = createConnectTransport({
+        baseUrl: d.config.apiUrl,
+        useBinaryFormat: true,
+        defaultTimeoutMs: 12000,
+      });
+      const options = () => {
+        if (d.stopped || !d.bearer) throw Error('offline');
+        return { headers: d.headers() };
+      };
+      options();
+      return createRoom(
+        identity,
+        peers,
+        {
+          claimKeyPackage: createClient(DirectoryService, transport).claimKeyPackage,
+          commitGroup: createClient(GroupService, transport).commitGroup,
+          readJournal: createClient(JournalService, transport).readJournal,
+        },
+        d.config.adminKey,
+        await d.fingerprint,
+        options,
+        save,
+      );
+    });
+  },
   async syncChats(peer?: string) {
     return locked(async (d, identity, save) => {
       if (!d.bearer) throw Error('offline');
@@ -354,7 +547,14 @@ export const authApi = {
     // не должна блокировать очередь остальных собеседников.
     const { local, points } = await locked(async (_d, identity) => {
       const chats = identity.direct?.chats ?? [];
-      return { local: chats.map(preview), points: chats.map(checkpoint) };
+      return {
+        local: chats.map(preview),
+        points: chats.map((c) => {
+          const p = checkpoint(c);
+          if (identity.events && !c.history?.v2) p.dirty = true;
+          return p;
+        }),
+      };
     });
     if (!sync || !local.length) return local;
     const current = active();
@@ -374,6 +574,19 @@ export const authApi = {
         await locked(async (d, identity, save) => {
           const chat = identity.direct?.chats.find((c) => c.group === group);
           if (!chat || !d.bearer) throw Error('offline');
+          if (identity.events && !chat.history?.v2) {
+            const { rpc, options } = connection(d);
+            const info = await rpc
+              .getGroupState({ groupId: id(group) }, options())
+              .catch(() => null);
+            if (info?.eventVersion === 2) {
+              pairFeed(identity, chat);
+              if (chat.history) {
+                chat.history.v2 = true;
+                await save();
+              }
+            }
+          }
           await exchange(identity, chat, d.config.apiUrl, d.headers(), save);
         });
       } catch {

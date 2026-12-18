@@ -12,6 +12,10 @@ export function encode(value: Uint8Array) {
     .replaceAll('/', '_')
     .replaceAll('=', '');
 }
+export function id(value: string) {
+  if (!/^[a-f0-9]{32}$/.test(value)) throw Error('invalid');
+  return Uint8Array.from(value.match(/../g) ?? [], (s) => parseInt(s, 16));
+}
 export function hex(value: Uint8Array) {
   return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -81,4 +85,16 @@ export function loginBytes(
 ) {
   if (device.length !== 16 || id.length !== 16 || challenge.length !== 32) throw Error('invalid');
   return message('login', fp, device, id, challenge);
+}
+
+export function leaveBytes(
+  fp: Uint8Array,
+  group: Uint8Array,
+  device: Uint8Array,
+  join: Uint8Array,
+  request: Uint8Array,
+) {
+  const fields = [group, device, join, request];
+  if (fields.some((id) => id.length !== 16)) throw Error('invalid leave');
+  return message('leave', fp, ...fields);
 }

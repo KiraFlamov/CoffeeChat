@@ -22,6 +22,7 @@ func withAuthRoutes(base http.Handler, auth *core.Auth, origin string) http.Hand
 	mux.Handle(httpapi.NewAdminHandler(auth, origin))
 	mux.Handle(httpapi.NewDirectoryHandler(auth, origin))
 	connections := hub.New()
+	mux.Handle(httpapi.NewGroupHandler(auth, origin, connections))
 	mux.Handle(httpapi.NewJournalHandler(auth, origin, connections))
 	mux.HandleFunc("GET /ws/chat", func(w http.ResponseWriter, r *http.Request) {
 		serveChat(w, r, auth, origin, connections)
