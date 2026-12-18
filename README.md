@@ -78,7 +78,7 @@ task --list       # все команды
 
 ## Решения
 
-- **MLS (RFC 9420)** через ts-mls. Личные чаты ограничены первой эпохой, текст — 4096 байтами.
+- **MLS (RFC 9420)** через ts-mls. Личные чаты автоматически обновляют ключи MLS. Лимит текста — 4096 байт UTF-8.
 - **Yandex Cloud serverless** для HTTP API, WebSocket и хранения журнала.
 - **Object Storage для сайта**: SourceCraft Sites запрещает Service Worker и Web Worker.
 - **Serverless Containers, а не Cloud Functions**: в функциях только Go 1.23.

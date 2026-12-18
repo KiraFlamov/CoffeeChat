@@ -1,6 +1,15 @@
 import { fromBinary } from '@bufbuild/protobuf';
 import { EnvelopeSchema, JournalEntrySchema } from '@coffeechat/proto/coffeechat/v1/journal_pb';
-import { enqueue, receive, preview, exchange, changedGroups, checkpoint } from './journal';
+import { Code, ConnectError } from '@connectrpc/connect';
+import {
+  prepareRotation,
+  enqueue,
+  receive,
+  preview,
+  exchange,
+  changedGroups,
+  checkpoint,
+} from './journal';
 import { create, toJsonString } from '@bufbuild/protobuf';
 import { DeviceBindingSchema } from '@coffeechat/proto/coffeechat/v1/auth_pb';
 import {
@@ -169,4 +178,73 @@ it('reads missed pages and a lost ACK before sending only the remaining draft', 
   expect(saves).toEqual(['2', '3', '4', '4']);
   expect(preview(chat).lines.map((l) => l.text)).toEqual(['Первое', 'Ответ', 'Второе']);
   expect(chat.history?.pending).toHaveLength(0);
+});
+
+function journalFrame(frame: string | undefined, seq: bigint) {
+  if (!frame) throw Error();
+  return create(JournalEntrySchema, { seq, envelope: fromBinary(EnvelopeSchema, decode(frame)) });
+}
+
+it('keeps only the winning private commit and authenticates subsequent traffic in both directions', async () => {
+  const { a, b, chat, joined } = await pair();
+  await Promise.all([prepareRotation(a, chat), prepareRotation(b, joined)]);
+  const win = journalFrame(chat.history?.rotation?.frame, 2n);
+  const lose = journalFrame(joined.history?.rotation?.frame, 3n);
+  const fake = journalFrame(chat.history?.rotation?.frame, 2n);
+  if (!fake.envelope) throw Error();
+  fake.envelope.messageId = new Uint8Array(16);
+  await expect(receive(b, joined, fake)).rejects.toThrow();
+  expect(checkpoint(joined).seq).toBe(1n);
+  await receive(a, chat, win);
+  await receive(b, joined, win);
+  expect(joined.history?.rotation).toBeUndefined();
+  expect(restore(joined).groupContext.epoch).toBe(2n);
+  await expect(receive(a, chat, lose)).rejects.toThrow();
+  for (const [sender, c, n] of [
+    [a, chat, 3n],
+    [b, joined, 4n],
+  ] as const) {
+    await enqueue(sender, c, 'epoch ' + n);
+    const msg = journalFrame(c.history?.pending[0]?.frame, n);
+    await receive(a, chat, msg);
+    await receive(b, joined, msg);
+  }
+  expect(preview(chat).lines.map((l) => l.text)).toEqual(['epoch 3', 'epoch 4']);
+  expect(preview(joined).lines.map((l) => l.mine)).toEqual([false, true]);
+});
+
+it('recovers lost commit ACK after restart and replaces only explicitly rejected offline frames', async () => {
+  const { a, b, chat, joined } = await pair();
+  await prepareRotation(a, chat);
+  const commit = journalFrame(chat.history?.rotation?.frame, 2n);
+  const recovered = structuredClone(chat);
+  rpc.sendMessage.mockClear();
+  rpc.readJournal.mockResolvedValueOnce({ entries: [commit] });
+  rpc.advanceCursor.mockResolvedValue({ seq: 2n });
+  await exchange(a, recovered, 'https://example.test', { Authorization: 'test' }, async () => {});
+  expect(rpc.sendMessage).not.toHaveBeenCalled();
+  await enqueue(b, joined, 'offline');
+  const old = joined.history?.pending[0]?.frame;
+  const sync = () =>
+    exchange(b, joined, 'https://example.test', { Authorization: 'test' }, async () => {});
+  rpc.readJournal.mockResolvedValueOnce({ entries: [commit] });
+  rpc.sendMessage.mockRejectedValueOnce(new ConnectError('timeout', Code.DeadlineExceeded));
+  await expect(sync()).rejects.toThrow();
+  expect(joined.history?.pending[0]?.frame).toBe(old);
+  rpc.readJournal
+    .mockResolvedValueOnce({ entries: [] })
+    .mockResolvedValueOnce({ entries: [] })
+    .mockImplementationOnce(() => ({
+      entries: [journalFrame(joined.history?.pending[0]?.frame, 3n)],
+    }));
+  rpc.sendMessage
+    .mockRejectedValueOnce(new ConnectError('epoch=2', Code.Aborted))
+    .mockImplementationOnce(({ envelope }) => ({ ack: { ...envelope, seq: 3n } }));
+  rpc.advanceCursor.mockResolvedValue({ seq: 3n });
+  await sync();
+  const next = rpc.sendMessage.mock.calls.at(-1)?.[0].envelope;
+  expect(next.epoch).toBe(2n);
+  expect(next.messageId).not.toEqual(journalFrame(old, 3n).envelope?.messageId);
+  await receive(a, recovered, create(JournalEntrySchema, { seq: 3n, envelope: next }));
+  expect(preview(recovered).lines.map((l) => l.text)).toEqual(['offline']);
 });

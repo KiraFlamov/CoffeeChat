@@ -72,7 +72,7 @@ task --list       # all commands
 
 ## Decisions
 
-- **MLS (RFC 9420)** via ts-mls. Direct chats currently use the first epoch and accept up to 4096 bytes of text.
+- **MLS (RFC 9420)** via ts-mls. Direct chats rotate MLS keys automatically and accept up to 4096 bytes of UTF-8 text.
 - **Yandex Cloud serverless** for HTTP, WebSocket and journal storage.
 - **Object Storage for the website**: SourceCraft Sites forbids Service Workers and Web Workers.
 - **Serverless Containers, not Cloud Functions**: functions only support Go 1.23.

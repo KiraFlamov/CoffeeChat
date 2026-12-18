@@ -7,7 +7,7 @@ import {
 } from '@coffeechat/proto/coffeechat/v1/journal_pb';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { messaging, self, type Chat } from './direct';
+import { messaging, restore, self, type Chat } from './direct';
 import { id } from './directory';
 import { encode, decode, hex } from './protocol';
 import type { Identity } from './vault';
@@ -20,6 +20,8 @@ interface Line {
 export interface History {
   cursor: string;
   confirmed?: string;
+  rotation?: { frame: string; next: string };
+  lastRotation?: number;
   lines: Line[];
   pending: (Line & { frame: string })[];
 }
@@ -40,25 +42,47 @@ export function preview(chat: Chat) {
   };
 }
 
-export async function enqueue(d: Identity, chat: Chat, text: string) {
-  const bytes = new TextEncoder().encode(text);
-  if (!text.trim() || bytes.length > 4096) throw Error('invalid');
+export async function prepareRotation(d: Identity, chat: Chat) {
+  const h = history(chat);
+  if (h.rotation || h.pending.length) throw Error('busy');
   const messageId = crypto.getRandomValues(new Uint8Array(16));
-  const mlsMessage = await (await messaging(d, chat)).seal(bytes, messageId);
+  const session = await messaging(d, chat);
+  const { data, next } = await session.rotate(messageId);
   const envelope = create(EnvelopeSchema, {
     groupId: id(chat.group),
     senderDevice: self(d).deviceId,
     messageId,
-    epoch: 1n,
+    epoch: session.epoch,
+    kind: EntryKind.COMMIT,
+    mlsMessage: data,
+  });
+  h.rotation = { frame: encode(toBinary(EnvelopeSchema, envelope)), next };
+}
+
+export async function enqueue(d: Identity, chat: Chat, text: string) {
+  history(chat).pending.push(await sealLine(d, chat, text));
+}
+
+async function sealLine(d: Identity, chat: Chat, text: string) {
+  const bytes = new TextEncoder().encode(text);
+  if (!text.trim() || bytes.length > 4096) throw Error('invalid');
+  const messageId = crypto.getRandomValues(new Uint8Array(16));
+  const session = await messaging(d, chat);
+  const mlsMessage = await session.seal(bytes, messageId);
+  const envelope = create(EnvelopeSchema, {
+    groupId: id(chat.group),
+    senderDevice: self(d).deviceId,
+    messageId,
+    epoch: session.epoch,
     kind: EntryKind.APPLICATION,
     mlsMessage,
   });
-  history(chat).pending.push({
+  return {
     key: hex(messageId),
     text,
     mine: true,
     frame: encode(toBinary(EnvelopeSchema, envelope)),
-  });
+  };
 }
 
 export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
@@ -69,13 +93,25 @@ export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
     !e ||
     hex(e.groupId) !== chat.group ||
     e.messageId.length !== 16 ||
-    e.kind !== EntryKind.APPLICATION ||
-    e.epoch !== 1n
+    (e.kind !== EntryKind.APPLICATION && e.kind !== EntryKind.COMMIT) ||
+    e.epoch !== restore(chat).groupContext.epoch
   )
     throw Error('invalid');
   const key = hex(e.messageId);
   if (h.lines.some((l) => l.key === key)) throw Error('invalid');
-  if (hex(e.senderDevice) === hex(self(d).deviceId)) {
+  const own = hex(e.senderDevice) === hex(self(d).deviceId);
+  if (e.kind === EntryKind.COMMIT) {
+    if (own) {
+      if (!h.rotation || h.rotation.frame !== encode(toBinary(EnvelopeSchema, e)))
+        throw Error('invalid');
+      chat.state = h.rotation.next;
+    } else {
+      if (hex(e.senderDevice) !== chat.peer) throw Error('invalid');
+      await (await messaging(d, chat)).applyRotation(e.mlsMessage, e.messageId);
+    }
+    delete h.rotation;
+    h.lastRotation = h.lines.length;
+  } else if (own) {
     const first = h.pending[0];
     if (!first || first.frame !== encode(toBinary(EnvelopeSchema, e))) throw Error('invalid');
     h.lines.push({ key, text: first.text, mine: true });
@@ -103,7 +139,7 @@ export function checkpoint(chat: Chat) {
   return {
     group: chat.group,
     seq: BigInt(h.cursor),
-    dirty: h.pending.length > 0 || (h.cursor !== '1' && h.confirmed !== h.cursor),
+    dirty: !!h.rotation || h.pending.length > 0 || (h.cursor !== '1' && h.confirmed !== h.cursor),
   };
 }
 
@@ -167,18 +203,57 @@ export async function exchange(
   await catchUp();
   // Снимаем запись с очереди только при чтении того же конверта из журнала.
   // До этого повторы отправляют уже сохранённые байты, не двигая MLS повторно.
-  for (const item of h.pending) {
-    const envelope = fromBinary(EnvelopeSchema, decode(item.frame));
-    const { ack } = await rpc.sendMessage({ envelope }, { headers });
-    if (
-      !ack ||
-      hex(ack.groupId) !== chat.group ||
-      hex(ack.messageId) !== item.key ||
-      ack.seq <= BigInt(h.cursor)
-    )
-      throw Error('invalid');
+  async function send(frame: string) {
+    const envelope = fromBinary(EnvelopeSchema, decode(frame));
+    try {
+      const { ack } = await rpc.sendMessage({ envelope }, { headers });
+      if (
+        !ack ||
+        hex(ack.groupId) !== chat.group ||
+        hex(ack.messageId) !== hex(envelope.messageId) ||
+        ack.seq <= BigInt(h.cursor)
+      )
+        throw Error('invalid');
+      return true;
+    } catch (error) {
+      if (
+        !(error instanceof ConnectError) ||
+        error.code !== Code.Aborted ||
+        !/^epoch=[0-9]+$/.test(error.rawMessage)
+      )
+        throw error;
+      const current = BigInt(error.rawMessage.slice(6));
+      if (current <= envelope.epoch) throw error;
+      await catchUp();
+      if (restore(chat).groupContext.epoch < current) throw error;
+      return false;
+    }
+  }
+
+  async function finishRotation() {
+    if (!h.rotation) return;
+    if (await send(h.rotation.frame)) await catchUp();
+    if (h.rotation) throw Error('invalid');
+  }
+
+  await finishRotation();
+  for (const item of [...h.pending]) {
+    if (await send(item.frame)) continue;
+    // Only an explicit epoch rejection plus an authenticated journal transition
+    // permits replacing a frame. A timeout must leave its ID and bytes intact.
+    if (h.pending[0] !== item) throw Error('invalid');
+    const replacement = await sealLine(d, chat, item.text);
+    h.pending[0] = replacement;
+    await save();
+    if (!(await send(replacement.frame))) throw Error('retry');
   }
   if (h.pending.length) await catchUp();
+  // Rotate after a batch, never in the middle of unconfirmed application frames.
+  if (!h.pending.length && h.lines.at(-1)?.mine && h.lines.length - (h.lastRotation ?? 0) >= 32) {
+    await prepareRotation(d, chat);
+    await save();
+    await finishRotation();
+  }
   if (h.cursor !== '1' && h.confirmed !== h.cursor) {
     const seq = BigInt(h.cursor);
     const ack = await rpc.advanceCursor({ groupId, seq }, { headers });

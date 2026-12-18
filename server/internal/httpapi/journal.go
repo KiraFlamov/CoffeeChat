@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -26,7 +27,12 @@ func (h journalHandler) SendMessage(ctx context.Context, req *connect.Request[v1
 	if err != nil {
 		return authResponse[v1.SendMessageResponse](nil, err)
 	}
-	return authResponse(h.auth.SendMessage(ctx, token, req.Msg, h.transport))
+	result, err := h.auth.SendMessage(ctx, token, req.Msg, h.transport)
+	var conflict *core.EpochConflict
+	if errors.As(err, &conflict) {
+		return nil, connect.NewError(connect.CodeAborted, conflict)
+	}
+	return authResponse(result, err)
 }
 func (h journalHandler) CheckJournals(ctx context.Context, req *connect.Request[v1.CheckJournalsRequest]) (*connect.Response[v1.CheckJournalsResponse], error) {
 	token, err := bearer(req.Header())

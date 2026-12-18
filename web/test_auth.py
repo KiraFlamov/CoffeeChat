@@ -89,6 +89,38 @@ def messages(alice, bob, tab):
     history(alice, texts)
     print("OK bilateral messages, durable offline queue and ordered history")
 
+    # Pin a stale frame on disk while the other profile crosses the epoch boundary.
+    bob.set_offline(True)
+    tab.get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
+    send(tab, "offline at rotation")
+    tab.get_by_test_id("queued").wait_for()
+    tab.close()
+    writes = []
+    alice.context.on("response", lambda r: writes.append(r.status)
+                     if r.url.endswith("/SendMessage") and r.request.method == "POST" else None)
+    for n in range(28):
+        texts.append(f"rotation {n}")
+        send(alice, texts[-1])
+    history(alice, texts)
+    assert len(writes) == 29 and all(code == 200 for code in writes), writes
+    bob.set_offline(False)
+    responses = []
+    bob.on("response", lambda r: responses.append(r.status)
+           if r.url.endswith("/SendMessage") and r.request.method == "POST" else None)
+    tab = bob.new_page()
+    tab.goto(ORIGIN)
+    tab.locator("form input").fill(PIN)
+    tab.get_by_text("Войти", exact=True).click()
+    tab.get_by_test_id("open-chat").click()
+    texts.append("offline at rotation")
+    history(tab, texts)
+    history(alice, texts)
+    assert responses == [409, 200], responses
+    texts.append("reply after rotation")
+    send(alice, texts[-1])
+    history(tab, texts)
+    print("OK private commit, offline epoch conflict and bilateral delivery")
+
 
 def new_contact(browser, admin, folder, env):
     bob = browser.new_context(permissions=["clipboard-read", "clipboard-write"])

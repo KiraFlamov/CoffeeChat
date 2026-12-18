@@ -117,12 +117,13 @@ function saved(
   peer: DeviceBinding,
   groupId: Uint8Array,
   ref: Uint8Array,
+  expectedEpoch = 1n,
 ): Chat {
   const members = m.getGroupMembers(state);
   const own = m.getOwnLeafNode(state);
   if (
     state.groupActiveState.kind !== 'active' ||
-    state.groupContext.epoch !== 1n ||
+    state.groupContext.epoch !== expectedEpoch ||
     state.groupContext.cipherSuite !== 1 ||
     groupId.length !== 16 ||
     hex(state.groupContext.groupId) !== hex(groupId) ||
@@ -212,7 +213,8 @@ export async function messaging(d: Identity, chat: Chat) {
     !('identity' in other.credential) ||
     !matches(m.getOwnLeafNode(state).credential, m.getOwnLeafNode(state).signaturePublicKey, me) ||
     hex(state.groupContext.groupId) !== chat.group ||
-    state.groupContext.epoch !== 1n
+    state.groupContext.epoch < 1n ||
+    m.getGroupMembers(state).length !== 2
   )
     throw Error('invalid');
   const peer = { ...me, deviceId: other.credential.identity, mlsKey: other.signaturePublicKey };
@@ -221,6 +223,56 @@ export async function messaging(d: Identity, chat: Chat) {
     chat.state = encode(m.encode(m.clientStateEncoder, next));
   }
   return {
+    epoch: state.groupContext.epoch,
+    async rotate(id: Uint8Array) {
+      const result = await m.createCommit({
+        context: ctx,
+        state,
+        authenticatedData: id,
+        wireAsPublicMessage: false,
+      });
+      // Keep the handshake ratchet advanced even if the other member wins.
+      advance(result.newStateOnReject);
+      return {
+        data: m.encode(m.mlsMessageEncoder, result.commit),
+        next: encode(m.encode(m.clientStateEncoder, result.newState)),
+      };
+    },
+    async applyRotation(data: Uint8Array, id: Uint8Array) {
+      const message = read(m.mlsMessageDecoder, data);
+      if (
+        message.version !== m.protocolVersions.mls10 ||
+        message.wireformat !== m.wireformats.mls_private_message ||
+        message.privateMessage.epoch !== state.groupContext.epoch ||
+        hex(message.privateMessage.groupId) !== chat.group ||
+        message.privateMessage.contentType !== m.contentTypes.commit
+      )
+        throw Error('invalid');
+      const result = await m.processMessage({
+        context: ctx,
+        state,
+        message,
+        callback: (event) =>
+          event.kind === 'commit' && !event.proposals.length ? 'accept' : 'reject',
+      });
+      if (
+        result.kind !== 'newState' ||
+        result.actionTaken !== 'accept' ||
+        result.senderLeafIndex === undefined ||
+        hex(result.aad) !== hex(id)
+      )
+        throw Error('invalid');
+      const leaf = m.getLeafNodeAt(state, result.senderLeafIndex);
+      if (!matches(leaf.credential, leaf.signaturePublicKey, peer)) throw Error('invalid');
+      chat.state = saved(
+        result.newState,
+        me,
+        peer,
+        state.groupContext.groupId,
+        decode(chat.ref),
+        state.groupContext.epoch + 1n,
+      ).state;
+    },
     async seal(message: Uint8Array, id: Uint8Array) {
       const result = await m.createApplicationMessage({
         context: ctx,
@@ -237,7 +289,7 @@ export async function messaging(d: Identity, chat: Chat) {
       if (
         message.version !== m.protocolVersions.mls10 ||
         message.wireformat !== m.wireformats.mls_private_message ||
-        message.privateMessage.epoch !== 1n ||
+        message.privateMessage.epoch !== state.groupContext.epoch ||
         hex(message.privateMessage.groupId) !== chat.group ||
         message.privateMessage.contentType !== m.contentTypes.application
       )

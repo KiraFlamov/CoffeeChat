@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -13,6 +14,12 @@ import (
 )
 
 const pageSize = 12
+
+// Only disclose the epoch after checking membership and exact retries.
+type EpochConflict struct{ Current uint64 }
+
+func (e *EpochConflict) Error() string { return fmt.Sprintf("epoch=%d", e.Current) }
+func (e *EpochConflict) Unwrap() error { return ErrAuthState }
 
 type receipt struct {
 	Seq    uint64
@@ -48,7 +55,7 @@ type delivery struct {
 
 func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageRequest, transport port.Transport) (*v1.SendMessageResponse, error) {
 	e := r.GetEnvelope()
-	if len(e.GetGroupId()) != 16 || len(e.GetMessageId()) != 16 || len(e.GetSenderDevice()) != 16 || e.GetKind() != v1.EntryKind_ENTRY_KIND_APPLICATION || len(e.GetMlsMessage()) == 0 || len(e.GetMlsMessage()) > 8192 {
+	if len(e.GetGroupId()) != 16 || len(e.GetMessageId()) != 16 || len(e.GetSenderDevice()) != 16 || (e.GetKind() != v1.EntryKind_ENTRY_KIND_APPLICATION && e.GetKind() != v1.EntryKind_ENTRY_KIND_COMMIT) || len(e.GetMlsMessage()) == 0 || len(e.GetMlsMessage()) > 8192 {
 		return nil, ErrAuthInvalid
 	}
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(e)
@@ -77,7 +84,10 @@ func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageR
 			return &delivery{ack: ack}, nil
 		}
 		if e.Epoch != g.Epoch {
-			return nil, ErrAuthState
+			return nil, &EpochConflict{Current: g.Epoch}
+		}
+		if e.Kind == v1.EntryKind_ENTRY_KIND_COMMIT {
+			g.Epoch++
 		}
 		ack.Seq = g.NextSeq
 		g.NextSeq++

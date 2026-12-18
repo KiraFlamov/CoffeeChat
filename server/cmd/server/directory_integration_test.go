@@ -145,7 +145,7 @@ func TestDirectoryWithYDB(t *testing.T) {
 		t.Fatalf("после ACK: %v", e)
 	}
 	t.Run("journal", func(t *testing.T) {
-		outsider, _ := enrollTestDevice(t, ctx, client, auth, store, admin, origin)
+		outsider, outsiderID := enrollTestDevice(t, ctx, client, auth, store, admin, origin)
 		other, e := core.ParseBearer("Bearer " + outsider)
 		if e != nil {
 			t.Fatal(e)
@@ -240,6 +240,58 @@ func TestDirectoryWithYDB(t *testing.T) {
 		if _, e = auth.AdvanceCursor(ctx, b, cursor); !errors.Is(e, core.ErrAuthState) {
 			t.Fatal("будущий курсор", e)
 		}
+		request.Envelope.SenderDevice = outsiderID
+		request.Envelope.Kind = v1.EntryKind_ENTRY_KIND_COMMIT
+		if _, err := auth.SendMessage(ctx, other, request, nil); !errors.Is(err, core.ErrAuthDenied) {
+			t.Fatal("outsider commit", err)
+		}
+		request.Envelope.SenderDevice = id
+		request.Envelope.Kind = v1.EntryKind_ENTRY_KIND_APPLICATION
+		// The two members race to update the same existing epoch.
+		type attempt struct {
+			token []byte
+			req   *v1.SendMessageRequest
+			res   *v1.SendMessageResponse
+			err   error
+		}
+		start := make(chan struct{})
+		results := make(chan attempt, 2)
+		for _, u := range []struct{ token, sender []byte }{{a, aliceID}, {b, id}} {
+			go func() {
+				r := &v1.SendMessageRequest{Envelope: &v1.Envelope{GroupId: group, MessageId: random(16), SenderDevice: u.sender, Epoch: 1, Kind: v1.EntryKind_ENTRY_KIND_COMMIT, MlsMessage: random(120)}}
+				<-start
+				res, err := auth.SendMessage(ctx, u.token, r, nil)
+				results <- attempt{u.token, r, res, err}
+			}()
+		}
+		close(start)
+		win, lose := <-results, <-results
+		if win.err != nil {
+			win, lose = lose, win
+		}
+		var conflict *core.EpochConflict
+		if win.err != nil || win.res.GetAck().GetSeq() != 4 || !errors.As(lose.err, &conflict) || conflict.Current != 2 {
+			t.Fatal("commit race", win.err, lose.err)
+		}
+		if retry, err := auth.SendMessage(ctx, win.token, win.req, nil); err != nil || retry.GetAck().GetSeq() != 4 {
+			t.Fatal("commit retry", err)
+		}
+		if retry, err := auth.SendMessage(ctx, b, request, nil); err != nil || retry.GetAck().GetSeq() != 3 {
+			t.Fatal("old message retry", err)
+		}
+		request.Envelope.MessageId = random(16)
+		if _, err := auth.SendMessage(ctx, b, request, nil); !errors.As(err, &conflict) {
+			t.Fatal("stale send", err)
+		}
+		request.Envelope.Epoch = 2
+		if sent, err := auth.SendMessage(ctx, b, request, nil); err != nil || sent.GetAck().GetSeq() != 5 {
+			t.Fatal("new epoch", err)
+		}
+		page, err := auth.ReadJournal(ctx, a, &v1.ReadJournalRequest{GroupId: group, AfterSeq: 3})
+		if err != nil || len(page.Entries) != 2 || !proto.Equal(page.Entries[0].Envelope, win.req.Envelope) || !proto.Equal(page.Entries[1].Envelope, request.Envelope) {
+			t.Fatal("epoch journal", err)
+		}
+
 	})
 	if e := auth.RevokeSession(ctx, a); e != nil {
 		t.Fatal(e)
