@@ -104,6 +104,13 @@ func TestLegacyDirectChatVersion(t *testing.T) {
 	}
 	check(authWrite(ctx, s, "device", alice, struct{}{}, nil))
 	check(authWrite(ctx, s, "session", authHash(alice), sessionRecord{Device: alice}, nil))
+	missing := &v1.GetGroupStateRequest{GroupId: authRandom(16)}
+	if _, err := a.GetGroupState(ctx, alice, missing); !errors.Is(err, ErrGroupUnavailable) {
+		t.Fatalf("missing group with valid session: %v", err)
+	}
+	if _, err := a.GetGroupState(ctx, bob, missing); !errors.Is(err, ErrAuthDenied) {
+		t.Fatalf("missing session: %v", err)
+	}
 	check(authWrite(ctx, s, "mls-group", group, directGroup{Sender: alice, Recipient: bob, Commit: []byte("existing"), Epoch: 1, NextSeq: 2}, nil))
 	for _, step := range []struct {
 		device []byte

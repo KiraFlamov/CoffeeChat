@@ -7,6 +7,16 @@ A web messenger with end-to-end encryption for a small private group.
 
 [Русская версия](README.md)
 
+## Groups and message actions
+
+Close older CoffeeChat tabs, sign in, and select **Enable groups and new messages → Upgrade this device** on each device. Older clients cannot read the new format. A direct chat switches formats when both participants enable support.
+
+Enter one to nine other device IDs to create a group. The owner manages membership and transfers ownership before leaving. Review recipients before sending a draft or an edit after membership changes. New members cannot fetch earlier journal entries.
+
+Use the message menu to reply, react, edit or delete. Members may keep copies. Turning off read receipts in the group list keeps delivery receipts enabled. The server sees membership, roles, timing and traffic volume. MLS protects group titles, message contents and receipts.
+
+For the full scheduling test, set `VITE_CHAOS=full` and run `pnpm --filter @coffeechat/crypto test groups.test.ts -t chaos`. Each run uses fresh MLS randomness.
+
 ## Architecture
 
 ```mermaid

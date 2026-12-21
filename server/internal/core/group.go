@@ -15,6 +15,8 @@ import (
 
 const eventKind = "room-version"
 
+var ErrGroupUnavailable = errors.New("group unavailable")
+
 func (a *Auth) EnableChatEvents(ctx context.Context, token []byte, r *v1.EnableChatEventsRequest) (*v1.EnableChatEventsResponse, error) {
 	if r.GetVersion() != 2 {
 		return nil, ErrAuthInvalid
@@ -27,6 +29,10 @@ func (a *Auth) EnableChatEvents(ctx context.Context, token []byte, r *v1.EnableC
 func (a *Auth) GetGroupState(ctx context.Context, token []byte, r *v1.GetGroupStateRequest) (*v1.GetGroupStateResponse, error) {
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.GetGroupStateResponse, error) {
 		access, err := journalFor(ctx, tx, r.GetGroupId(), id)
+		// Only a valid session can conclude that its group is inaccessible.
+		if errors.Is(err, ErrAuthDenied) || errors.Is(err, port.ErrNotFound) {
+			return nil, ErrGroupUnavailable
+		}
 		if err != nil {
 			return nil, err
 		}

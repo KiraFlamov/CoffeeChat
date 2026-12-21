@@ -231,7 +231,12 @@ export function project(
 }
 export function markVisible(feed: Feed, keys: string[], me: string) {
   const seen = (feed.seen ??= []);
+  let previous: string | undefined;
   for (const p of feed.posts) {
+    // Journal entries between consecutive posts can be commits or receipts.
+    // Never bridge even one intervening post without its own visibility check.
+    const adjacent = previous;
+    previous = p.seq;
     if (
       !keys.includes(p.key) ||
       seen.includes(p.key) ||
@@ -245,7 +250,7 @@ export function markVisible(feed: Feed, keys: string[], me: string) {
     seen.push(p.key);
     const ranges = (feed.ranges ??= []);
     const last = ranges.at(-1);
-    if (last && BigInt(last.to) + 1n === BigInt(p.seq)) last.to = p.seq;
+    if (last && last.to === adjacent && BigInt(last.to) < BigInt(p.seq)) last.to = p.seq;
     else ranges.push({ from: p.seq, to: p.seq });
     feed.since ??= Date.now();
   }

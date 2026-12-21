@@ -53,6 +53,21 @@ it('проверяет UTF-8 и полномочия, удаление терм�
   expect(feed.posts[1]?.reply).toBe(key);
   expect(JSON.stringify(feed)).not.toContain('tea');
 });
+it('объединяет видимые сообщения через служебные записи, сохраняя пропуски', () => {
+  const { feed, add } = model();
+  add({ kind: 'receipt', through: '1' }, 2, b);
+  add({ kind: 'text', text: 'second' }, 3);
+  const third = '3'.repeat(32);
+  project(feed, { kind: 'text', text: 'hidden' }, third, 4n, a, a, people, b);
+  const fourth = '4'.repeat(32);
+  project(feed, { kind: 'text', text: 'last' }, fourth, 5n, a, a, people, b);
+  markVisible(feed, [key], b);
+  markVisible(feed, [other, fourth], b);
+  expect(feed.ranges).toEqual([
+    { from: '1', to: '3' },
+    { from: '5', to: '5' },
+  ]);
+});
 it('не раскрывает пропуски чтения, не отвечает на квитанции и разделяет интервалы', () => {
   const { feed, add } = model();
   add({ kind: 'text', text: 'second' }, 2);

@@ -36,7 +36,11 @@ func (h groupHandler) GetGroupState(ctx context.Context, req *connect.Request[v1
 	if err != nil {
 		return authResponse[v1.GetGroupStateResponse](nil, err)
 	}
-	return authResponse(h.auth.GetGroupState(ctx, token, req.Msg))
+	state, err := h.auth.GetGroupState(ctx, token, req.Msg)
+	if errors.Is(err, core.ErrGroupUnavailable) {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	return authResponse(state, err)
 }
 
 func (h groupHandler) CommitGroup(ctx context.Context, req *connect.Request[v1.CommitGroupRequest]) (*connect.Response[v1.CommitGroupResponse], error) {
