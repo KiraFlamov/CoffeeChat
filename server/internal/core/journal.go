@@ -260,7 +260,7 @@ func journalPage(ctx context.Context, tx port.AuthTx, g journalAccess, group []b
 		kind = entryKind
 	}
 	var keys [][]byte
-	for i := seq; i < g.next && i-seq < uint64(limit); i++ {
+	for i, count := seq, 0; i < g.next && count < limit; i, count = i+1, count+1 {
 		if i != 1 || g.direct == nil {
 			keys = append(keys, entryKey(group, i))
 		}
