@@ -462,11 +462,14 @@ export const authApi = {
       if (i.privateReads || !i.events) return;
       const pair = i.direct?.chats.find((c) => c.group === group);
       const f = pair ? pairFeed(i, pair) : work(currentRoom(i, group)).feed;
+      const alreadyScheduled = !!f.since;
       const before = f.seen?.length ?? 0;
       markVisible(f, keys, hex(self(i).deviceId));
       if ((f.seen?.length ?? 0) !== before) {
         await save();
-        d.revision++;
+        // The current group poll already scheduled the receipt. Visibility alone
+        // doesn't invalidate every journal (including unrelated direct chats).
+        if (pair || !alreadyScheduled) d.revision++;
       }
     });
   },

@@ -2,6 +2,7 @@ package ydb_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -42,6 +43,51 @@ func TestStoreContract(t *testing.T) {
 	storetest.RunStoreContract(t, func(t *testing.T) port.Store {
 		return openTestStore(t)
 	})
+}
+
+func TestAuthBatch(t *testing.T) {
+	store := openTestStore(t)
+	ctx := t.Context()
+	const kind = "test-auth-batch"
+	past := time.Now().Add(-time.Hour)
+	keys := [][]byte{{1}, {2}, {3}, {4}, {1}}
+	err := store.AuthTransaction(ctx, func(ctx context.Context, tx port.AuthTx) error {
+		for i, key := range keys[:3] {
+			var expiry *time.Time
+			if i == 1 {
+				expiry = &past
+			}
+			if err := tx.Put(ctx, kind, key, key, expiry); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.AuthTransaction(ctx, func(ctx context.Context, tx port.AuthTx) error {
+		batch, ok := tx.(port.AuthBatch)
+		if !ok {
+			return errors.New("batch reads not supported")
+		}
+		rows, err := batch.GetMany(ctx, kind, keys)
+		if err != nil {
+			return err
+		}
+		if len(rows) != 2 || string(rows["\x01"]) != "\x01" || string(rows["\x03"]) != "\x03" {
+			return errors.New("incorrect batch or expired record returned")
+		}
+		for _, key := range keys[:3] {
+			if err := tx.Delete(ctx, kind, key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMigrateIsIdempotent(t *testing.T) {

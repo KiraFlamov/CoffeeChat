@@ -30,6 +30,38 @@ func (s intervalStore) Put(_ context.Context, kind string, id, b []byte, _ *time
 	s.rows[kind+":"+string(id)] = b
 	return nil
 }
+func TestOnlinePeersOnlyReturnsCurrentDeviceSessions(t *testing.T) {
+	ctx := t.Context()
+	s := intervalStore{rows: map[string][]byte{}}
+	peers := [][]byte{authRandom(16), authRandom(16), authRandom(16), authRandom(16)}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, peer := range peers {
+		conn := []byte{byte(i + 1)}
+		hash := authRandom(32)
+		check(s.Put(ctx, "mls-online", peer, conn, nil))
+		check(authWrite(ctx, s, "chat", conn, chatConnection{SessionHash: hash}, nil))
+		if i != 1 {
+			check(authWrite(ctx, s, "device", peer, struct{}{}, nil))
+		}
+		if i == 2 {
+			peer = peers[0]
+		}
+		if i != 3 {
+			check(authWrite(ctx, s, "session", hash, sessionRecord{Device: peer}, nil))
+		}
+	}
+	conns, err := onlinePeers(ctx, s, peers)
+	check(err)
+	if len(conns) != 1 || conns[0] != "\x01" {
+		t.Fatal("notification routed to missing, revoked or mismatched session")
+	}
+}
+
 func TestRejoinIsolatesCursorsAndHistory(t *testing.T) {
 	ctx := t.Context()
 	s := intervalStore{rows: map[string][]byte{}}
