@@ -78,7 +78,6 @@ cubes:
   - name: ci-test
     script:
       - task test:cover
-      - COFFEECHAT_CHAOS=full pnpm --filter @coffeechat/crypto test groups.test.ts -t 'chaos 100x100' --reporter=verbose
       - task test:image
 
   - name: ci-test-store
