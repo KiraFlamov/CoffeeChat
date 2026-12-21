@@ -504,13 +504,16 @@ async function schedule(seed: number, steps: number, trace: string[]) {
     expect(new Set(keys).size).toBe(keys.length);
   }
 }
-it('chaos: deterministic schedules with real MLS', async () => {
-  const full =
-    (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_CHAOS === 'full';
-  for (let i = 1; i <= (full ? 100 : 2); i++) {
+const full =
+  (globalThis as typeof globalThis & { process?: { env: Record<string, string> } }).process?.env
+    .COFFEECHAT_CHAOS === 'full';
+const runs = full ? 100 : 2;
+const steps = full ? 100 : 12;
+it(`chaos ${runs}x${steps} deterministic schedules with real MLS`, async () => {
+  for (let i = 1; i <= runs; i++) {
     const trace: string[] = [];
     try {
-      await schedule(i, full ? 100 : 12, trace);
+      await schedule(i, steps, trace);
     } catch (error) {
       throw Error('seed ' + i + ' ' + trace.join(' '), { cause: error });
     }
