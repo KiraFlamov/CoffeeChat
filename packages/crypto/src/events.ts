@@ -255,9 +255,14 @@ export function markVisible(feed: Feed, keys: string[], me: string) {
     feed.since ??= Date.now();
   }
 }
-export function receipts(feed: Feed): Action[] {
-  if (!feed.since || !feed.through || ((feed.count ?? 0) < 20 && Date.now() - feed.since < 5000))
-    return [];
+// Keep the first event's deadline even if new signals arrive during the window.
+export function receiptDeadline(feed: Feed, members = 2) {
+  if (feed.since === undefined || !feed.through) return Infinity;
+  if ((feed.count ?? 0) >= 20) return feed.since;
+  return feed.since + (members >= 5 ? 30000 : 5000);
+}
+export function receipts(feed: Feed, members = 2): Action[] {
+  if (!feed.through || Date.now() < receiptDeadline(feed, members)) return [];
   const through = feed.through;
   delete feed.since;
   feed.count = 0;

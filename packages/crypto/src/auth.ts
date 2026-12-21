@@ -325,6 +325,7 @@ import {
   work,
   views,
   pollRooms,
+  nextReceipt,
   type SnapshotPage,
   syncRoom,
   depart,
@@ -424,7 +425,7 @@ export const authApi = {
     return locked(async (_d, identity) => ({
       enabled: !!identity.events,
       reads: !identity.privateReads,
-      receiptsPending: identity.groups?.some((r) => !r.work?.ended && !!r.work?.feed.since),
+      receiptAt: nextReceipt(identity.groups),
       rooms: views(identity),
       failures,
       pending: identity.creating?.claims.map((v) => v.peer),

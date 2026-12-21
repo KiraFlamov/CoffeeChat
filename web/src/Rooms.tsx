@@ -55,7 +55,12 @@ export function useRooms({ worker, device, lang, offline, reload }: Props) {
           const snapshot = await api.rooms(online, check);
           if (!stopped) set(snapshot);
           interval = changed || snapshot.failures.length ? 45000 : Math.min(interval * 2, 180000);
-          next = Date.now() + (online && snapshot.receiptsPending ? 5000 : interval);
+          const now = Date.now();
+          next = now + interval;
+          if (online) {
+            const retry = snapshot.failures.length ? now + 5000 : now;
+            next = Math.min(next, Math.max(retry, snapshot.receiptAt));
+          }
         }
       } catch {
         if (!stopped) {

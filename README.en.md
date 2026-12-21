@@ -15,6 +15,8 @@ Enter one to nine other device IDs to create a group. The owner manages membersh
 
 Use the message menu to reply, react, edit or delete. Members may keep copies. Turning off read receipts in the group list keeps delivery receipts enabled. The server sees membership, roles, timing and traffic volume. MLS protects group titles, message contents and receipts.
 
+The client batches delivery and read receipts for 5 seconds in direct chats and groups of up to four people, or 30 seconds in groups of five or more. It sends the batch early after 20 incoming events. Messages are sent immediately.
+
 For the full scheduling test, set `VITE_CHAOS=full` and run `pnpm --filter @coffeechat/crypto test groups.test.ts -t chaos`. Each run uses fresh MLS randomness.
 
 ## Architecture

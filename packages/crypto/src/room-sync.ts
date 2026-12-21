@@ -27,6 +27,7 @@ import {
   boundary,
   authorize,
   receipts,
+  receiptDeadline,
 } from './events';
 import type { Room } from './groups';
 import { decode, encode, hex, id, digest } from './protocol';
@@ -67,6 +68,16 @@ export interface Work {
 }
 export function work(r: Room): Work {
   return (r.work ??= { feed: { posts: [], floor: r.joinSeq }, queue: [], rotated: 0 });
+}
+export function nextReceipt(rooms: Room[] = []) {
+  let deadline = Infinity;
+  // Only the latest interval for a rejoined group can send a receipt.
+  for (const r of new Map(rooms.map((room) => [room.group, room])).values()) {
+    const w = r.work;
+    if (!w || w.ended || w.leave || w.close || w.blocked?.length) continue;
+    deadline = Math.min(deadline, receiptDeadline(w.feed, r.members.length));
+  }
+  return deadline;
 }
 export function current(d: Identity, group: string) {
   const r = d.groups?.filter((r) => r.group === group).at(-1);
@@ -468,7 +479,7 @@ export async function syncRoom(
     if (w.conflict) break;
   }
   if (!info.pendingRemovals.length) {
-    for (const a of receipts(w.feed)) enqueueRoom(d, r, a);
+    for (const a of receipts(w.feed, r.members.length)) enqueueRoom(d, r, a);
     while (w.queue.length) {
       const q = w.queue[0];
       if (!q) break;

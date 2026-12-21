@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import {
   project,
   authorize,
@@ -6,6 +6,7 @@ import {
   parse,
   markVisible,
   receipts,
+  receiptDeadline,
   boundary,
   type Feed,
   type Action,
@@ -31,6 +32,40 @@ function model() {
   add({ kind: 'text', text: 'coffee' }, 1);
   return { feed, add };
 }
+it.each([
+  [2, 5000],
+  [4, 5000],
+  [5, 30000],
+  [10, 30000],
+])('сохраняет срок первой квитанции для %i участников', (size, delay) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    const { feed, add } = model();
+    expect(receiptDeadline(feed)).toBe(6000);
+    clock.mockReturnValue(1000 + delay - 1);
+    add({ kind: 'text', text: 'second' }, 2);
+    markVisible(feed, [key, other], b);
+    expect(receipts(feed, size)).toEqual([]);
+    expect(receiptDeadline(feed, size)).toBe(1000 + delay);
+    clock.mockReturnValue(1000 + delay);
+    expect(receipts(feed, size)).toEqual([{ kind: 'receipt', through: '2', from: '1', to: '2' }]);
+    expect(receiptDeadline(feed, size)).toBe(Infinity);
+    expect(receipts(feed, size)).toEqual([]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+it('отправляет квитанцию сразу на двадцатом событии и сбрасывает срок при смене состава', () => {
+  const { feed, add } = model();
+  for (let n = 2; n <= 19; n++) add({ kind: 'reaction', target: key, emoji: '👍' }, n);
+  expect(receipts(feed, 10)).toEqual([]);
+  add({ kind: 'text', text: 'last' }, 20);
+  expect(receipts(feed, 10)).toEqual([{ kind: 'receipt', through: '20' }]);
+  add({ kind: 'text', text: 'new' }, 21);
+  expect(receiptDeadline(feed, 10)).toBeLessThan(Infinity);
+  boundary(feed, '22');
+  expect(receiptDeadline(feed, 4)).toBe(Infinity);
+});
 it('проверяет UTF-8 и полномочия, удаление терминально', () => {
   const { feed, add } = model();
   expect(() => serialize({ kind: 'text', text: '☕'.repeat(1366) })).toThrow();
