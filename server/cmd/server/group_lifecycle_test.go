@@ -222,7 +222,7 @@ func testLifecycle(t *testing.T, auth *core.Auth, client coffeechatv1connect.Gro
 	if err := post(successor); !errors.Is(err, core.ErrAuthDenied) {
 		t.Fatal("closed room accepted message", err)
 	}
-	if _, err := auth.GetGroupState(ctx, tokens[string(successor)], &v1.GetGroupStateRequest{GroupId: group}); !errors.Is(err, core.ErrAuthDenied) {
+	if _, err := auth.GetGroupState(ctx, tokens[string(successor)], &v1.GetGroupStateRequest{GroupId: group}); !errors.Is(err, core.ErrGroupUnavailable) {
 		t.Fatal("closed membership", err)
 	}
 }
