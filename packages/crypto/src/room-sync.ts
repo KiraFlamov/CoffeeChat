@@ -11,6 +11,7 @@ import {
   EntryKind,
   EnvelopeSchema,
   JournalService,
+  type GroupDelta,
   type JournalEntry,
 } from '@coffeechat/proto/coffeechat/v1/journal_pb';
 import { Code, ConnectError, createClient, type Transport } from '@connectrpc/connect';
@@ -247,6 +248,46 @@ export async function depart(d: Identity, r: Room, fp: Uint8Array) {
   }
 }
 
+export interface SnapshotPage {
+  join: string;
+  after: string;
+  last: bigint;
+  delta: GroupDelta;
+}
+
+export async function pollRooms(
+  rooms: Room[],
+  transport: Transport,
+  options: () => { headers: { Authorization: string } },
+) {
+  const journal = createClient(JournalService, transport);
+  const pages = new Map<string, SnapshotPage>();
+  for (let start = 0; start < rooms.length; start += 12) {
+    const batch = rooms.slice(start, start + 12);
+    const result = await journal.checkJournals(
+      {
+        groupIds: batch.map((r) => id(r.group)),
+        progress: batch.map((r) => ({ joinId: id(r.joinId), afterSeq: BigInt(r.cursor) })),
+      },
+      options(),
+    );
+    // Older servers only return lastSeqs. A new invitation can supersede an interval.
+    if (
+      result.hasGroupWelcomes ||
+      result.deltas.length !== batch.length ||
+      result.lastSeqs.length !== batch.length
+    )
+      return;
+    batch.forEach((r, i) => {
+      const delta = result.deltas[i],
+        last = result.lastSeqs[i];
+      if (delta && last !== undefined)
+        pages.set(r.group, { join: r.joinId, after: r.cursor, last, delta });
+    });
+  }
+  return pages;
+}
+
 export async function syncRoom(
   d: Identity,
   r: Room,
@@ -255,6 +296,7 @@ export async function syncRoom(
   options: () => { headers: { Authorization: string } },
   save: () => Promise<void>,
   intent?: Change & { people: string; epoch: string },
+  snapshot?: SnapshotPage,
 ) {
   const w = work(r),
     groupId = id(r.group),
@@ -318,9 +360,36 @@ export async function syncRoom(
     }
     return info;
   }
+  async function checkState() {
+    const delta = snapshot?.delta,
+      page = delta?.page;
+    // A different tab can advance this room between the poll and the vault lock.
+    // Membership changes, incomplete pages and pending leaves always need a full check.
+    if (
+      snapshot &&
+      delta &&
+      page &&
+      !intent &&
+      !w.pending &&
+      w.blocked?.length === 0 &&
+      !delta.pendingRemoval &&
+      snapshot.join === r.joinId &&
+      snapshot.after === r.cursor &&
+      !page.hasMore &&
+      snapshot.last === BigInt(r.cursor) + BigInt(page.entries.length) &&
+      String(delta.epoch) === r.epoch &&
+      hex(delta.ownerDevice) === r.owner &&
+      page.entries.every((e) => e.envelope?.kind === EntryKind.APPLICATION)
+    ) {
+      for (const entry of page.entries) await receiveRoom(d, r, security, entry);
+      if (page.entries.length) await save();
+      return { pendingLeaves: [], pendingRemovals: [] };
+    }
+    return status();
+  }
   let info;
   try {
-    info = await status();
+    info = await checkState();
   } catch (e) {
     if (e instanceof ConnectError && [Code.PermissionDenied, Code.NotFound].includes(e.code)) {
       w.ended = true;
@@ -447,7 +516,12 @@ export async function syncRoom(
     )
       await commit({ kind: 'rotate', target: '' });
   }
-  if (r.cursor !== r.joinSeq && r.cursor !== w.confirmed) {
+  // Only checkpoint a persisted prefix. Full refreshes also flush short tails.
+  if (
+    r.cursor !== r.joinSeq &&
+    r.cursor !== w.confirmed &&
+    (!snapshot || BigInt(r.cursor) - BigInt(w.confirmed ?? r.joinSeq) >= 12n)
+  ) {
     const ack = await journal.advanceCursor({ groupId, joinId, seq: BigInt(r.cursor) }, options());
     if (ack.seq < BigInt(r.cursor)) throw Error('cursor');
     w.confirmed = r.cursor;

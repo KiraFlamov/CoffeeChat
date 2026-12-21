@@ -324,6 +324,8 @@ import {
   current as currentRoom,
   work,
   views,
+  pollRooms,
+  type SnapshotPage,
   syncRoom,
   depart,
   enqueueRoom,
@@ -345,7 +347,11 @@ function connection(d: Device) {
   };
   return { transport, options, rpc: createClient(GroupService, transport) };
 }
-async function refreshRoom(group: string, intent?: Change & { people: string; epoch: string }) {
+async function refreshRoom(
+  group: string,
+  intent?: Change & { people: string; epoch: string },
+  snapshot?: SnapshotPage,
+) {
   await locked(async (d, identity, save) => {
     const { transport, options } = connection(d);
     await syncRoom(
@@ -356,6 +362,7 @@ async function refreshRoom(group: string, intent?: Change & { people: string; ep
       options,
       save,
       intent,
+      snapshot,
     );
   });
 }
@@ -375,18 +382,41 @@ export const authApi = {
   async rooms(sync: boolean, checkInbox = false) {
     const failures: string[] = [];
     if (sync) {
+      let pages: Map<string, SnapshotPage> | undefined;
       const ids = await locked(async (d, identity, save) => {
         if (!identity.events) return [];
-        if (checkInbox) {
-          const { rpc, options } = connection(d);
+        const { rpc, transport, options } = connection(d);
+        const activeRooms = () =>
+          groupList(identity)
+            .map(({ group }) => currentRoom(identity, group))
+            .filter((r) => !r.work?.ended);
+        const rooms = activeRooms();
+        if (!checkInbox && rooms.length) {
+          try {
+            pages = await pollRooms(rooms, transport, options);
+          } catch (e) {
+            // One inaccessible interval rejects the whole batch. Recover each room separately.
+            if (
+              !(e instanceof ConnectError) ||
+              ![
+                Code.PermissionDenied,
+                Code.NotFound,
+                Code.Unauthenticated,
+                Code.FailedPrecondition,
+              ].includes(e.code)
+            )
+              throw e;
+          }
+        }
+        if (!pages) {
           if (await inbox(identity, rpc, d.config.adminKey, await d.fingerprint, options, save))
             failures.push('inbox');
         }
-        return groupList(identity).map((r) => r.group);
+        return activeRooms().map((r) => r.group);
       });
       for (const group of ids)
         try {
-          await refreshRoom(group);
+          await refreshRoom(group, undefined, pages?.get(group));
         } catch {
           failures.push(group);
         }

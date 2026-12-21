@@ -148,7 +148,7 @@ func (a *Auth) notify(parent context.Context, peer []byte, transport port.Transp
 
 func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJournalsRequest) (*v1.CheckJournalsResponse, error) {
 	groups := r.GetGroupIds()
-	if len(groups) == 0 || len(groups) > 12 {
+	if len(groups) == 0 || len(groups) > 12 || (len(r.Progress) != 0 && len(r.Progress) != len(groups)) {
 		return nil, ErrAuthInvalid
 	}
 	seen := make(map[string]bool, len(groups))
@@ -160,12 +160,44 @@ func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJourn
 	}
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.CheckJournalsResponse, error) {
 		out := &v1.CheckJournalsResponse{LastSeqs: make([]uint64, len(groups))}
+		remaining := pageSize
+		lookup := journalFor
+		if len(r.Progress) != 0 {
+			lookup = roomJournalFor
+		}
 		for i, group := range groups {
-			g, err := journalFor(ctx, tx, group, id)
+			g, err := lookup(ctx, tx, group, id)
 			if err != nil {
 				return nil, err
 			}
 			out.LastSeqs[i] = g.next - 1
+			if len(r.Progress) == 0 {
+				continue
+			}
+			progress := r.Progress[i]
+			if g.room == nil || progress == nil {
+				return nil, ErrAuthInvalid
+			}
+			if err := g.check(progress.JoinId, progress.AfterSeq); err != nil {
+				return nil, err
+			}
+			page, err := journalPage(ctx, tx, g, group, progress.AfterSeq, remaining)
+			if err != nil {
+				return nil, err
+			}
+			remaining -= len(page.Entries)
+			delta := &v1.GroupDelta{Page: page, Epoch: g.room.Epoch, OwnerDevice: g.room.Owner}
+			for _, m := range g.room.Members {
+				delta.PendingRemoval = delta.PendingRemoval || m.Pending
+			}
+			out.Deltas = append(out.Deltas, delta)
+		}
+		if len(r.Progress) != 0 {
+			inbox, err := optionalRecord[[]inboxItem](ctx, tx, inboxKind, id)
+			if err != nil {
+				return nil, err
+			}
+			out.HasGroupWelcomes = len(inbox) > 0
 		}
 		return out, nil
 	})
@@ -184,31 +216,36 @@ func (a *Auth) ReadJournal(ctx context.Context, token []byte, r *v1.ReadJournalR
 		if limit == 0 || limit > pageSize {
 			limit = pageSize
 		}
-		result := &v1.ReadJournalResponse{}
-		seq := r.AfterSeq + 1
-		for ; seq < g.next && len(result.Entries) < int(limit); seq++ {
-			e := &v1.Envelope{}
-			if seq == 1 && g.direct != nil {
-				// Первый commit уже сохранён при создании чата.
-				e = &v1.Envelope{GroupId: r.GroupId, SenderDevice: g.direct.Sender, Kind: v1.EntryKind_ENTRY_KIND_COMMIT, MlsMessage: g.direct.Commit}
-			} else {
-				kind := "mls-entry"
-				if g.direct == nil {
-					kind = entryKind
-				}
-				raw, err := tx.Get(ctx, kind, entryKey(r.GroupId, seq))
-				if err != nil {
-					return nil, err
-				}
-				if err = proto.Unmarshal(raw, e); err != nil {
-					return nil, err
-				}
-			}
-			result.Entries = append(result.Entries, &v1.JournalEntry{Seq: seq, Envelope: e})
-		}
-		result.HasMore = seq < g.next
-		return result, nil
+		return journalPage(ctx, tx, g, r.GroupId, r.AfterSeq, int(limit))
 	})
+}
+
+// The caller must validate the current membership interval before reading.
+func journalPage(ctx context.Context, tx port.AuthTx, g journalAccess, group []byte, after uint64, limit int) (*v1.ReadJournalResponse, error) {
+	result := &v1.ReadJournalResponse{}
+	seq := after + 1
+	for ; seq < g.next && len(result.Entries) < limit; seq++ {
+		e := &v1.Envelope{}
+		if seq == 1 && g.direct != nil {
+			// Первый commit уже сохранён при создании чата.
+			e = &v1.Envelope{GroupId: group, SenderDevice: g.direct.Sender, Kind: v1.EntryKind_ENTRY_KIND_COMMIT, MlsMessage: g.direct.Commit}
+		} else {
+			kind := "mls-entry"
+			if g.direct == nil {
+				kind = entryKind
+			}
+			raw, err := tx.Get(ctx, kind, entryKey(group, seq))
+			if err != nil {
+				return nil, err
+			}
+			if err = proto.Unmarshal(raw, e); err != nil {
+				return nil, err
+			}
+		}
+		result.Entries = append(result.Entries, &v1.JournalEntry{Seq: seq, Envelope: e})
+	}
+	result.HasMore = seq < g.next
+	return result, nil
 }
 
 func (a *Auth) AdvanceCursor(ctx context.Context, token []byte, r *v1.AdvanceCursorRequest) (*v1.AdvanceCursorResponse, error) {

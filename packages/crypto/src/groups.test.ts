@@ -14,6 +14,7 @@ import {
 } from '@coffeechat/proto/coffeechat/v1/group_pb';
 import { ReadJournalResponseSchema } from '@coffeechat/proto/coffeechat/v1/journal_pb';
 import { it, expect, vi } from 'vitest';
+import { createRouterTransport } from '@connectrpc/connect';
 import { fresh, generatePackage, read, suite, self, memberContext } from './direct';
 import * as m from 'ts-mls';
 import { groupSnapshot } from './group-welcome';
@@ -206,6 +207,46 @@ it('создаёт группу после сверки журнала, прин
   item.joinSeq = 2n;
   expect(await process(saved, save)).toBe(true);
   expect(ack).toHaveBeenCalledTimes(2);
+
+  // Deliver an actual encrypted post without fetching the roster or a second journal page.
+  const senderRoom = current(durable, group),
+    recipientRoom = current(saved, group);
+  enqueueRoom(durable, senderRoom, { kind: 'text', text: 'one poll' });
+  const draft = work(senderRoom).queue[0];
+  if (!draft) throw Error('missing draft');
+  await seal(durable, senderRoom, draft);
+  if (!draft.frame) throw Error('missing frame');
+  const envelope = fromBinary(EnvelopeSchema, decode(draft.frame));
+  work(recipientRoom).blocked = [];
+  const poll = vi.fn(() => ({
+    lastSeqs: [2n],
+    deltas: [{ epoch: 1n, ownerDevice: owner.id, page: { entries: [{ seq: 2n, envelope }] } }],
+  }));
+  const transport = createRouterTransport((router) => {
+    router.service(JournalService, { checkJournals: poll });
+  });
+  const pages = await pollRooms([recipientRoom], transport, options);
+  const snapshot = pages?.get(group);
+  if (!snapshot) throw Error('missing delta');
+  const persist = vi.fn(async () => {});
+  await syncRoom(
+    saved,
+    recipientRoom,
+    { admin, fp },
+    transport,
+    options,
+    persist,
+    undefined,
+    snapshot,
+  );
+  expect(poll).toHaveBeenCalledOnce();
+  expect(persist).toHaveBeenCalledOnce();
+  expect(work(recipientRoom).feed.posts.map((p) => p.text)).toEqual(['one poll']);
+  // Reusing a stale snapshot requires a fresh GetGroupState (unavailable on this transport).
+  await expect(
+    syncRoom(saved, recipientRoom, { admin, fp }, transport, options, persist, undefined, snapshot),
+  ).rejects.toThrow();
+  expect(work(recipientRoom).feed.posts).toHaveLength(1);
 });
 
 it('принимает Add со своим join_id и начинает чтение с номера вступления', async () => {
@@ -293,10 +334,21 @@ it('принимает Add со своим join_id и начинает чтен�
 import { fromBinary } from '@bufbuild/protobuf';
 import {
   JournalEntrySchema,
+  JournalService,
   EnvelopeSchema,
   type JournalEntry,
 } from '@coffeechat/proto/coffeechat/v1/journal_pb';
-import { current, work, enqueueRoom, receiveRoom, seal, views, decide } from './room-sync';
+import {
+  current,
+  work,
+  enqueueRoom,
+  receiveRoom,
+  seal,
+  views,
+  decide,
+  pollRooms,
+  syncRoom,
+} from './room-sync';
 import { prepareChange, stateOf, audience, random } from './transition';
 
 async function schedule(seed: number, steps: number, trace: string[]) {

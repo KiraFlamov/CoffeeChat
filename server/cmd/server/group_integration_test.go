@@ -175,6 +175,25 @@ func testGroupCreate(t *testing.T, store port.AuthStore) {
 	if len(page.Entries) != 1 || !proto.Equal(page.Entries[0].Envelope, e) {
 		t.Fatal("creator journal")
 	}
+	poll := func(token, interval []byte, after uint64) (*v1.CheckJournalsResponse, error) {
+		return auth.CheckJournals(ctx, token, &v1.CheckJournalsRequest{
+			GroupIds: [][]byte{group}, Progress: []*v1.GroupProgress{{JoinId: interval, AfterSeq: after}},
+		})
+	}
+	batch, err := poll(a, join, 0)
+	check(err)
+	if len(batch.Deltas) != 1 || !proto.Equal(batch.Deltas[0].Page, page) || batch.HasGroupWelcomes {
+		t.Fatal("unexpected batched creator journal")
+	}
+	recipient := tokens[string(peers[0])]
+	batch, err = poll(recipient, join, 1)
+	check(err)
+	if !batch.HasGroupWelcomes || len(batch.Deltas) != 1 || len(batch.Deltas[0].Page.Entries) != 0 {
+		t.Fatal("expected welcome without prior history")
+	}
+	if _, err = poll(recipient, join, 0); !errors.Is(err, core.ErrAuthDenied) {
+		t.Fatalf("batch exposed history before join: %v", err)
+	}
 	for i, id := range peers {
 		token := tokens[string(id)]
 		box, err := auth.ReadGroupWelcomes(ctx, token, &v1.ReadGroupWelcomesRequest{})
@@ -193,6 +212,9 @@ func testGroupCreate(t *testing.T, store port.AuthStore) {
 		t.Fatalf("history before join: %v", err)
 	}
 	for _, stale := range [][]byte{nil, random(16)} {
+		if _, err = poll(b, stale, 1); !errors.Is(err, core.ErrAuthDenied) {
+			t.Fatalf("batch accepted stale interval: %v", err)
+		}
 		if _, err = auth.ReadJournal(ctx, b, &v1.ReadJournalRequest{GroupId: group, AfterSeq: 1, JoinId: stale}); !errors.Is(err, core.ErrAuthDenied) {
 			t.Fatal(err)
 		}

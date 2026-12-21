@@ -111,6 +111,10 @@ func journalFor(ctx context.Context, tx port.AuthTx, group, id []byte) (journalA
 	if !errors.Is(err, port.ErrNotFound) {
 		return journalAccess{}, err
 	}
+	return roomJournalFor(ctx, tx, group, id)
+}
+
+func roomJournalFor(ctx context.Context, tx port.AuthTx, group, id []byte) (journalAccess, error) {
 	r, err := authRead[room](ctx, tx, groupKind, group)
 	if err != nil {
 		return journalAccess{}, err

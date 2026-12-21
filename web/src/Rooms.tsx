@@ -33,7 +33,9 @@ export function useRooms({ worker, device, lang, offline, reload }: Props) {
     let stopped = false,
       timer: ReturnType<typeof setTimeout>,
       next = 0,
-      mail = 0,
+      full = 0,
+      interval = 45000,
+      connection = -1,
       revision = -1;
     async function tick() {
       const api = worker.current?.api;
@@ -41,16 +43,19 @@ export function useRooms({ worker, device, lang, offline, reload }: Props) {
       try {
         const status = await api.journalStatus();
         const changed = status.revision !== revision;
-        if (changed || requested.current || Date.now() >= next) {
+        const online = !offline && status.online;
+        const check = online && (status.connection !== connection || Date.now() >= full);
+        if (changed || requested.current || check || Date.now() >= next) {
           revision = status.revision;
-          const manual = requested.current;
           requested.current = false;
-          const online = !offline && status.online;
-          const check = online && (manual || changed || Date.now() >= mail);
-          if (check) mail = Date.now() + 90000;
+          if (check) {
+            connection = status.connection;
+            full = Date.now() + 600000;
+          }
           const snapshot = await api.rooms(online, check);
           if (!stopped) set(snapshot);
-          next = Date.now() + (online && snapshot.receiptsPending ? 5000 : 45000);
+          interval = changed || snapshot.failures.length ? 45000 : Math.min(interval * 2, 180000);
+          next = Date.now() + (online && snapshot.receiptsPending ? 5000 : interval);
         }
       } catch {
         if (!stopped) {
