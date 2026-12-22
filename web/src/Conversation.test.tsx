@@ -13,7 +13,7 @@ import type { CryptoWorker } from '@coffeechat/crypto';
 
 afterEach(cleanup);
 
-it('backs off idle reads but wakes on a live event and a reconnect', async () => {
+it('limits idle reads but wakes on a live event and a reconnect', async () => {
   vi.useFakeTimers();
   try {
     const status = { revision: 1, connection: 1, online: true };
@@ -24,28 +24,20 @@ it('backs off idle reads but wakes on a live event and a reconnect', async () =>
       act(async () => {
         await vi.advanceTimersByTimeAsync(ms);
       });
-    await tick(45000);
-    expect(api.messages).toHaveBeenCalledTimes(2);
-    await tick(89400);
-    expect(api.messages).toHaveBeenCalledTimes(2);
+    await tick(599400);
+    expect(api.messages).toHaveBeenCalledTimes(1);
     await tick(600);
-    expect(api.messages).toHaveBeenCalledTimes(3);
-    for (const count of [3, 4]) {
-      await tick(179400);
-      expect(api.messages).toHaveBeenCalledTimes(count);
-      await tick(600);
-      expect(api.messages).toHaveBeenCalledTimes(count + 1);
-    }
+    expect(api.messages).toHaveBeenCalledTimes(2);
     status.revision++;
     await tick(600);
-    expect(api.messages).toHaveBeenCalledTimes(6);
+    expect(api.messages).toHaveBeenCalledTimes(3);
     await tick(45000);
-    expect(api.messages).toHaveBeenCalledTimes(7);
+    expect(api.messages).toHaveBeenCalledTimes(3);
     status.connection++;
     status.revision++;
     await tick(600);
     expect(hook.result.current.connection).toBe(2);
-    expect(api.messages).toHaveBeenCalledTimes(8);
+    expect(api.messages).toHaveBeenCalledTimes(4);
     hook.unmount();
   } finally {
     vi.useRealTimers();

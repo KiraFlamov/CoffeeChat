@@ -1,3 +1,4 @@
+import { journalFallbackMs, fullRoomRefreshMs } from './syncTiming';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CryptoWorker } from '@coffeechat/crypto';
 import './rooms.css';
@@ -34,7 +35,6 @@ export function useRooms({ worker, device, lang, offline, reload }: Props) {
       timer: ReturnType<typeof setTimeout>,
       next = 0,
       full = 0,
-      interval = 45000,
       connection = -1,
       revision = -1;
     async function tick() {
@@ -50,13 +50,13 @@ export function useRooms({ worker, device, lang, offline, reload }: Props) {
           requested.current = false;
           if (check) {
             connection = status.connection;
-            full = Date.now() + 600000;
+            full = Date.now() + 10000;
           }
           const snapshot = await api.rooms(online, check);
           if (!stopped) set(snapshot);
-          interval = changed || snapshot.failures.length ? 45000 : Math.min(interval * 2, 180000);
+          if (check && !snapshot.failures.length) full = Date.now() + fullRoomRefreshMs;
           const now = Date.now();
-          next = now + interval;
+          next = now + (snapshot.failures.length ? 10000 : journalFallbackMs);
           if (online) {
             const retry = snapshot.failures.length ? now + 5000 : now;
             next = Math.min(next, Math.max(retry, snapshot.receiptAt));

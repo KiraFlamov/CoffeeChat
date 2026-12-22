@@ -1,3 +1,4 @@
+import { journalFallbackMs } from './syncTiming';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { CryptoWorker } from '@coffeechat/crypto';
 
@@ -18,7 +19,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
       next = 0,
       retries = 0;
     let timer: ReturnType<typeof setTimeout>;
-    let interval = 45000;
+
     const tick = async () => {
       const api = worker.current?.api;
       if (stopped || !api) return;
@@ -32,8 +33,10 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
           requested.current = false;
           revision = status.revision;
           const updated = await api.messages(online);
-          interval = event || retries ? 45000 : Math.min(180000, interval * 2);
-          next = Date.now() + (online && updated.some((t) => t.receiptsPending) ? 5000 : interval);
+
+          next =
+            Date.now() +
+            (online && updated.some((t) => t.receiptsPending) ? 5000 : journalFallbackMs);
           setThreads(updated);
           retries = 0;
           setNetwork(online ? 'online' : 'offline');
