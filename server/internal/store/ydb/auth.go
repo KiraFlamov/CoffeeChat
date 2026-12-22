@@ -14,6 +14,7 @@ import (
 )
 
 var _ port.AuthStore = (*Store)(nil)
+var _ port.AuthBatch = authTx{}
 
 // AuthTransaction uses the query client's default SerializableReadWrite mode.
 func (s *Store) AuthTransaction(ctx context.Context, fn func(context.Context, port.AuthTx) error) error {
@@ -46,6 +47,40 @@ WHERE kind = $kind AND record_id = $id AND (expires_at IS NULL OR expires_at > C
 		return nil, fmt.Errorf("scan auth record: %w", err)
 	}
 	return data, nil
+}
+
+func (tx authTx) GetMany(ctx context.Context, kind string, ids [][]byte) (map[string][]byte, error) {
+	out := make(map[string][]byte, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list := sdk.ParamsBuilder().Param("$kind").Text(kind).Param("$ids").BeginList()
+	for _, id := range ids {
+		list.Add().Bytes(id)
+	}
+	rs, err := tx.QueryResultSet(ctx, `DECLARE $kind AS Utf8;
+DECLARE $ids AS List<String>;
+SELECT record_id,payload FROM auth_records
+WHERE kind=$kind AND record_id IN $ids AND (expires_at IS NULL OR expires_at>CurrentUtcTimestamp());`,
+		query.WithParameters(list.EndList().Build()))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close(ctx) }()
+	for {
+		row, err := rs.NextRow(ctx)
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var id, payload []byte
+		if err := row.Scan(&id, &payload); err != nil {
+			return nil, err
+		}
+		out[string(id)] = payload
+	}
 }
 
 func (tx authTx) Put(ctx context.Context, kind string, id, payload []byte, expiresAt *time.Time) error {

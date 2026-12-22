@@ -31,6 +31,7 @@ message ReadJournalRequest {
   bytes group_id = 1; // Журнал, доступный устройству.
   uint64 after_seq = 2; // Последняя непрерывно сохранённая запись.
   uint32 limit = 3; // Максимум записей, дополнительно ограничен сервером.
+  bytes join_id = 4; // Текущее вступление в группу. Пусто для личного чата.
 }
 
 message ReadJournalResponse {
@@ -48,11 +49,28 @@ service JournalService {
 // До 12 разных чатов. Доступ проверяется для всей пачки.
 message CheckJournalsRequest {
   repeated bytes group_ids = 1;
+  // Только для групп. Порядок соответствует group_ids, пустой список сохраняет старое поведение.
+  repeated GroupProgress progress = 2;
+}
+
+message GroupProgress {
+  bytes join_id = 1;
+  uint64 after_seq = 2;
+}
+
+message GroupDelta {
+  ReadJournalResponse page = 1;
+  uint64 epoch = 2;
+  bytes owner_device = 3;
+  bool pending_removal = 4;
 }
 
 message CheckJournalsResponse {
   // Последний сохранённый seq каждого чата в порядке запроса.
   repeated uint64 last_seqs = 1;
+  // В сумме до 12 записей на весь ответ. Остальное дочитывается через ReadJournal.
+  repeated GroupDelta deltas = 2;
+  bool has_group_welcomes = 3;
 }
 
 message SendMessageRequest {
@@ -66,6 +84,7 @@ message SendMessageResponse {
 message AdvanceCursorRequest {
   bytes group_id = 1;
   uint64 seq = 2;
+  bytes join_id = 3; // Старый запрос не продвигает курсор нового вступления.
 }
 
 message AdvanceCursorResponse {

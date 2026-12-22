@@ -88,6 +88,15 @@ tasks:
       - grep -v '/gen/' coverage/go.out > coverage/go-own.out
       - cd server && echo "Покрытие Go без gen/:" && go tool cover -func=../coverage/go-own.out | tail -n 1
       - pnpm -r run test --coverage.enabled --coverage.reporter=text-summary
+      # PR может использовать конфигурацию CI из основной ветки.
+      - task: test:chaos
+
+  test:chaos:
+    desc: Проверка сходимости групп MLS по 100 сценариям из 100 шагов
+    env:
+      COFFEECHAT_CHAOS: full
+    cmds:
+      - pnpm --filter @coffeechat/crypto test groups.test.ts -t chaos --reporter=verbose
 
   audit:
     desc: Проверка зависимостей на известные уязвимости (govulncheck и pnpm audit)

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coffeechat/v1/journal.proto.
  */
 export const file_coffeechat_v1_journal: GenFile = /*@__PURE__*/
-  fileDesc("Chtjb2ZmZWVjaGF0L3YxL2pvdXJuYWwucHJvdG8SDWNvZmZlZWNoYXQudjEikwEKCEVudmVsb3BlEhAKCGdyb3VwX2lkGAEgASgMEhIKCm1lc3NhZ2VfaWQYAiABKAwSFQoNc2VuZGVyX2RldmljZRgDIAEoDBINCgVlcG9jaBgEIAEoBBImCgRraW5kGAUgASgOMhguY29mZmVlY2hhdC52MS5FbnRyeUtpbmQSEwoLbWxzX21lc3NhZ2UYBiABKAwiRgoMSm91cm5hbEVudHJ5EgsKA3NlcRgBIAEoBBIpCghlbnZlbG9wZRgCIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiPAoHU2VuZEFjaxIQCghncm91cF9pZBgBIAEoDBISCgptZXNzYWdlX2lkGAIgASgMEgsKA3NlcRgDIAEoBCJIChJSZWFkSm91cm5hbFJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSEQoJYWZ0ZXJfc2VxGAIgASgEEg0KBWxpbWl0GAMgASgNIlUKE1JlYWRKb3VybmFsUmVzcG9uc2USLAoHZW50cmllcxgBIAMoCzIbLmNvZmZlZWNoYXQudjEuSm91cm5hbEVudHJ5EhAKCGhhc19tb3JlGAIgASgIIikKFENoZWNrSm91cm5hbHNSZXF1ZXN0EhEKCWdyb3VwX2lkcxgBIAMoDCIqChVDaGVja0pvdXJuYWxzUmVzcG9uc2USEQoJbGFzdF9zZXFzGAEgAygEIj8KElNlbmRNZXNzYWdlUmVxdWVzdBIpCghlbnZlbG9wZRgBIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiOgoTU2VuZE1lc3NhZ2VSZXNwb25zZRIjCgNhY2sYASABKAsyFi5jb2ZmZWVjaGF0LnYxLlNlbmRBY2siNQoUQWR2YW5jZUN1cnNvclJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSCwoDc2VxGAIgASgEIiQKFUFkdmFuY2VDdXJzb3JSZXNwb25zZRILCgNzZXEYASABKAQqWgoJRW50cnlLaW5kEhoKFkVOVFJZX0tJTkRfVU5TUEVDSUZJRUQQABIaChZFTlRSWV9LSU5EX0FQUExJQ0FUSU9OEAESFQoRRU5UUllfS0lORF9DT01NSVQQAjL0AgoOSm91cm5hbFNlcnZpY2USWgoNQ2hlY2tKb3VybmFscxIjLmNvZmZlZWNoYXQudjEuQ2hlY2tKb3VybmFsc1JlcXVlc3QaJC5jb2ZmZWVjaGF0LnYxLkNoZWNrSm91cm5hbHNSZXNwb25zZRJUCgtTZW5kTWVzc2FnZRIhLmNvZmZlZWNoYXQudjEuU2VuZE1lc3NhZ2VSZXF1ZXN0GiIuY29mZmVlY2hhdC52MS5TZW5kTWVzc2FnZVJlc3BvbnNlElQKC1JlYWRKb3VybmFsEiEuY29mZmVlY2hhdC52MS5SZWFkSm91cm5hbFJlcXVlc3QaIi5jb2ZmZWVjaGF0LnYxLlJlYWRKb3VybmFsUmVzcG9uc2USWgoNQWR2YW5jZUN1cnNvchIjLmNvZmZlZWNoYXQudjEuQWR2YW5jZUN1cnNvclJlcXVlc3QaJC5jb2ZmZWVjaGF0LnYxLkFkdmFuY2VDdXJzb3JSZXNwb25zZULFAQoRY29tLmNvZmZlZWNoYXQudjFCDEpvdXJuYWxQcm90b1ABWk1naXQuc291cmNlY3JhZnQuZGV2L2RyZmxhbW92L2NvZmZlZWNoYXQvc2VydmVyL2dlbi9jb2ZmZWVjaGF0L3YxO2NvZmZlZWNoYXR2MaICA0NYWKoCDUNvZmZlZWNoYXQuVjHKAg1Db2ZmZWVjaGF0XFYx4gIZQ29mZmVlY2hhdFxWMVxHUEJNZXRhZGF0YeoCDkNvZmZlZWNoYXQ6OlYxYgZwcm90bzM");
+  fileDesc("Chtjb2ZmZWVjaGF0L3YxL2pvdXJuYWwucHJvdG8SDWNvZmZlZWNoYXQudjEikwEKCEVudmVsb3BlEhAKCGdyb3VwX2lkGAEgASgMEhIKCm1lc3NhZ2VfaWQYAiABKAwSFQoNc2VuZGVyX2RldmljZRgDIAEoDBINCgVlcG9jaBgEIAEoBBImCgRraW5kGAUgASgOMhguY29mZmVlY2hhdC52MS5FbnRyeUtpbmQSEwoLbWxzX21lc3NhZ2UYBiABKAwiRgoMSm91cm5hbEVudHJ5EgsKA3NlcRgBIAEoBBIpCghlbnZlbG9wZRgCIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiPAoHU2VuZEFjaxIQCghncm91cF9pZBgBIAEoDBISCgptZXNzYWdlX2lkGAIgASgMEgsKA3NlcRgDIAEoBCJZChJSZWFkSm91cm5hbFJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSEQoJYWZ0ZXJfc2VxGAIgASgEEg0KBWxpbWl0GAMgASgNEg8KB2pvaW5faWQYBCABKAwiVQoTUmVhZEpvdXJuYWxSZXNwb25zZRIsCgdlbnRyaWVzGAEgAygLMhsuY29mZmVlY2hhdC52MS5Kb3VybmFsRW50cnkSEAoIaGFzX21vcmUYAiABKAgiWQoUQ2hlY2tKb3VybmFsc1JlcXVlc3QSEQoJZ3JvdXBfaWRzGAEgAygMEi4KCHByb2dyZXNzGAIgAygLMhwuY29mZmVlY2hhdC52MS5Hcm91cFByb2dyZXNzIjMKDUdyb3VwUHJvZ3Jlc3MSDwoHam9pbl9pZBgBIAEoDBIRCglhZnRlcl9zZXEYAiABKAQifAoKR3JvdXBEZWx0YRIwCgRwYWdlGAEgASgLMiIuY29mZmVlY2hhdC52MS5SZWFkSm91cm5hbFJlc3BvbnNlEg0KBWVwb2NoGAIgASgEEhQKDG93bmVyX2RldmljZRgDIAEoDBIXCg9wZW5kaW5nX3JlbW92YWwYBCABKAgicQoVQ2hlY2tKb3VybmFsc1Jlc3BvbnNlEhEKCWxhc3Rfc2VxcxgBIAMoBBIpCgZkZWx0YXMYAiADKAsyGS5jb2ZmZWVjaGF0LnYxLkdyb3VwRGVsdGESGgoSaGFzX2dyb3VwX3dlbGNvbWVzGAMgASgIIj8KElNlbmRNZXNzYWdlUmVxdWVzdBIpCghlbnZlbG9wZRgBIAEoCzIXLmNvZmZlZWNoYXQudjEuRW52ZWxvcGUiOgoTU2VuZE1lc3NhZ2VSZXNwb25zZRIjCgNhY2sYASABKAsyFi5jb2ZmZWVjaGF0LnYxLlNlbmRBY2siRgoUQWR2YW5jZUN1cnNvclJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAwSCwoDc2VxGAIgASgEEg8KB2pvaW5faWQYAyABKAwiJAoVQWR2YW5jZUN1cnNvclJlc3BvbnNlEgsKA3NlcRgBIAEoBCpaCglFbnRyeUtpbmQSGgoWRU5UUllfS0lORF9VTlNQRUNJRklFRBAAEhoKFkVOVFJZX0tJTkRfQVBQTElDQVRJT04QARIVChFFTlRSWV9LSU5EX0NPTU1JVBACMvQCCg5Kb3VybmFsU2VydmljZRJaCg1DaGVja0pvdXJuYWxzEiMuY29mZmVlY2hhdC52MS5DaGVja0pvdXJuYWxzUmVxdWVzdBokLmNvZmZlZWNoYXQudjEuQ2hlY2tKb3VybmFsc1Jlc3BvbnNlElQKC1NlbmRNZXNzYWdlEiEuY29mZmVlY2hhdC52MS5TZW5kTWVzc2FnZVJlcXVlc3QaIi5jb2ZmZWVjaGF0LnYxLlNlbmRNZXNzYWdlUmVzcG9uc2USVAoLUmVhZEpvdXJuYWwSIS5jb2ZmZWVjaGF0LnYxLlJlYWRKb3VybmFsUmVxdWVzdBoiLmNvZmZlZWNoYXQudjEuUmVhZEpvdXJuYWxSZXNwb25zZRJaCg1BZHZhbmNlQ3Vyc29yEiMuY29mZmVlY2hhdC52MS5BZHZhbmNlQ3Vyc29yUmVxdWVzdBokLmNvZmZlZWNoYXQudjEuQWR2YW5jZUN1cnNvclJlc3BvbnNlQsUBChFjb20uY29mZmVlY2hhdC52MUIMSm91cm5hbFByb3RvUAFaTWdpdC5zb3VyY2VjcmFmdC5kZXYvZHJmbGFtb3YvY29mZmVlY2hhdC9zZXJ2ZXIvZ2VuL2NvZmZlZWNoYXQvdjE7Y29mZmVlY2hhdHYxogIDQ1hYqgINQ29mZmVlY2hhdC5WMcoCDUNvZmZlZWNoYXRcVjHiAhlDb2ZmZWVjaGF0XFYxXEdQQk1ldGFkYXRh6gIOQ29mZmVlY2hhdDo6VjFiBnByb3RvMw");
 
 /**
  * @generated from message coffeechat.v1.Envelope
@@ -149,6 +149,13 @@ export type ReadJournalRequest = Message<"coffeechat.v1.ReadJournalRequest"> & {
    * @generated from field: uint32 limit = 3;
    */
   limit: number;
+
+  /**
+   * Текущее вступление в группу. Пусто для личного чата.
+   *
+   * @generated from field: bytes join_id = 4;
+   */
+  joinId: Uint8Array;
 };
 
 /**
@@ -194,6 +201,13 @@ export type CheckJournalsRequest = Message<"coffeechat.v1.CheckJournalsRequest">
    * @generated from field: repeated bytes group_ids = 1;
    */
   groupIds: Uint8Array[];
+
+  /**
+   * Только для групп. Порядок соответствует group_ids, пустой список сохраняет старое поведение.
+   *
+   * @generated from field: repeated coffeechat.v1.GroupProgress progress = 2;
+   */
+  progress: GroupProgress[];
 };
 
 /**
@@ -202,6 +216,60 @@ export type CheckJournalsRequest = Message<"coffeechat.v1.CheckJournalsRequest">
  */
 export const CheckJournalsRequestSchema: GenMessage<CheckJournalsRequest> = /*@__PURE__*/
   messageDesc(file_coffeechat_v1_journal, 5);
+
+/**
+ * @generated from message coffeechat.v1.GroupProgress
+ */
+export type GroupProgress = Message<"coffeechat.v1.GroupProgress"> & {
+  /**
+   * @generated from field: bytes join_id = 1;
+   */
+  joinId: Uint8Array;
+
+  /**
+   * @generated from field: uint64 after_seq = 2;
+   */
+  afterSeq: bigint;
+};
+
+/**
+ * Describes the message coffeechat.v1.GroupProgress.
+ * Use `create(GroupProgressSchema)` to create a new message.
+ */
+export const GroupProgressSchema: GenMessage<GroupProgress> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_journal, 6);
+
+/**
+ * @generated from message coffeechat.v1.GroupDelta
+ */
+export type GroupDelta = Message<"coffeechat.v1.GroupDelta"> & {
+  /**
+   * @generated from field: coffeechat.v1.ReadJournalResponse page = 1;
+   */
+  page?: ReadJournalResponse | undefined;
+
+  /**
+   * @generated from field: uint64 epoch = 2;
+   */
+  epoch: bigint;
+
+  /**
+   * @generated from field: bytes owner_device = 3;
+   */
+  ownerDevice: Uint8Array;
+
+  /**
+   * @generated from field: bool pending_removal = 4;
+   */
+  pendingRemoval: boolean;
+};
+
+/**
+ * Describes the message coffeechat.v1.GroupDelta.
+ * Use `create(GroupDeltaSchema)` to create a new message.
+ */
+export const GroupDeltaSchema: GenMessage<GroupDelta> = /*@__PURE__*/
+  messageDesc(file_coffeechat_v1_journal, 7);
 
 /**
  * @generated from message coffeechat.v1.CheckJournalsResponse
@@ -213,6 +281,18 @@ export type CheckJournalsResponse = Message<"coffeechat.v1.CheckJournalsResponse
    * @generated from field: repeated uint64 last_seqs = 1;
    */
   lastSeqs: bigint[];
+
+  /**
+   * В сумме до 12 записей на весь ответ. Остальное дочитывается через ReadJournal.
+   *
+   * @generated from field: repeated coffeechat.v1.GroupDelta deltas = 2;
+   */
+  deltas: GroupDelta[];
+
+  /**
+   * @generated from field: bool has_group_welcomes = 3;
+   */
+  hasGroupWelcomes: boolean;
 };
 
 /**
@@ -220,7 +300,7 @@ export type CheckJournalsResponse = Message<"coffeechat.v1.CheckJournalsResponse
  * Use `create(CheckJournalsResponseSchema)` to create a new message.
  */
 export const CheckJournalsResponseSchema: GenMessage<CheckJournalsResponse> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 6);
+  messageDesc(file_coffeechat_v1_journal, 8);
 
 /**
  * @generated from message coffeechat.v1.SendMessageRequest
@@ -237,7 +317,7 @@ export type SendMessageRequest = Message<"coffeechat.v1.SendMessageRequest"> & {
  * Use `create(SendMessageRequestSchema)` to create a new message.
  */
 export const SendMessageRequestSchema: GenMessage<SendMessageRequest> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 7);
+  messageDesc(file_coffeechat_v1_journal, 9);
 
 /**
  * @generated from message coffeechat.v1.SendMessageResponse
@@ -254,7 +334,7 @@ export type SendMessageResponse = Message<"coffeechat.v1.SendMessageResponse"> &
  * Use `create(SendMessageResponseSchema)` to create a new message.
  */
 export const SendMessageResponseSchema: GenMessage<SendMessageResponse> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 8);
+  messageDesc(file_coffeechat_v1_journal, 10);
 
 /**
  * @generated from message coffeechat.v1.AdvanceCursorRequest
@@ -269,6 +349,13 @@ export type AdvanceCursorRequest = Message<"coffeechat.v1.AdvanceCursorRequest">
    * @generated from field: uint64 seq = 2;
    */
   seq: bigint;
+
+  /**
+   * Старый запрос не продвигает курсор нового вступления.
+   *
+   * @generated from field: bytes join_id = 3;
+   */
+  joinId: Uint8Array;
 };
 
 /**
@@ -276,7 +363,7 @@ export type AdvanceCursorRequest = Message<"coffeechat.v1.AdvanceCursorRequest">
  * Use `create(AdvanceCursorRequestSchema)` to create a new message.
  */
 export const AdvanceCursorRequestSchema: GenMessage<AdvanceCursorRequest> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 9);
+  messageDesc(file_coffeechat_v1_journal, 11);
 
 /**
  * @generated from message coffeechat.v1.AdvanceCursorResponse
@@ -293,7 +380,7 @@ export type AdvanceCursorResponse = Message<"coffeechat.v1.AdvanceCursorResponse
  * Use `create(AdvanceCursorResponseSchema)` to create a new message.
  */
 export const AdvanceCursorResponseSchema: GenMessage<AdvanceCursorResponse> = /*@__PURE__*/
-  messageDesc(file_coffeechat_v1_journal, 10);
+  messageDesc(file_coffeechat_v1_journal, 12);
 
 /**
  * @generated from enum coffeechat.v1.EntryKind

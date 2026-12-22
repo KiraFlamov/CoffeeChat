@@ -8,16 +8,28 @@ import {
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { messaging, restore, self, type Chat } from './direct';
-import { id } from './directory';
-import { encode, decode, hex } from './protocol';
+import { id, encode, decode, hex, digest } from './protocol';
 import type { Identity } from './vault';
 
+import {
+  aad,
+  authorize,
+  serialize,
+  parse,
+  project,
+  receipts,
+  type Action,
+  type Feed,
+} from './events';
 interface Line {
+  action?: Action;
   key: string;
   text: string;
   mine: boolean;
 }
 export interface History {
+  v2?: boolean;
+  feed?: Feed;
   cursor: string;
   confirmed?: string;
   rotation?: { frame: string; next: string };
@@ -30,11 +42,52 @@ function history(chat: Chat): History {
   return (chat.history ??= { cursor: '1', lines: [], pending: [] });
 }
 
+export function pairFeed(d: Identity, chat: Chat) {
+  const h = history(chat),
+    me = hex(self(d).deviceId);
+  if (!h.feed) {
+    const feed: Feed = { posts: [], floor: h.cursor };
+    for (const l of h.lines) {
+      project(
+        feed,
+        { kind: 'text', text: l.text },
+        l.key,
+        0n,
+        l.mine ? me : chat.peer,
+        '',
+        [me + ':', chat.peer + ':'],
+        me,
+      );
+    }
+    delete feed.since;
+    delete feed.through;
+    feed.count = 0;
+    h.feed = feed;
+  }
+  return h.feed;
+}
+export async function pairAction(d: Identity, chat: Chat, a: Action) {
+  const h = history(chat),
+    me = hex(self(d).deviceId);
+  if (!h.v2 || a.kind === 'title') throw Error('version');
+  authorize(pairFeed(d, chat), a, me, '', [me + ':', chat.peer + ':']);
+  h.pending.push(await sealLine(d, chat, a.kind === 'text' ? a.text : '', a));
+}
 export function preview(chat: Chat) {
   const h = history(chat);
   return {
     group: chat.group,
     peer: chat.peer,
+    events: h.v2,
+    receiptsPending: !!h.feed?.since && !!h.v2,
+    posts: h.feed?.posts,
+    drafts: h.pending
+      .filter((l) => l.action?.kind !== 'receipt')
+      .map((l) => ({
+        key: l.key,
+        action: l.action ?? { kind: 'text' as const, text: l.text },
+        changed: false,
+      })),
     lines: [
       ...h.lines.map((l) => ({ ...l, pending: false })),
       ...h.pending.map(({ key, text, mine }) => ({ key, text, mine, pending: true })),
@@ -60,15 +113,16 @@ export async function prepareRotation(d: Identity, chat: Chat) {
 }
 
 export async function enqueue(d: Identity, chat: Chat, text: string) {
+  if (history(chat).v2) return pairAction(d, chat, { kind: 'text', text });
   history(chat).pending.push(await sealLine(d, chat, text));
 }
 
-async function sealLine(d: Identity, chat: Chat, text: string) {
-  const bytes = new TextEncoder().encode(text);
-  if (!text.trim() || bytes.length > 4096) throw Error('invalid');
+async function sealLine(d: Identity, chat: Chat, text: string, action?: Action) {
+  const bytes = action ? serialize(action) : new TextEncoder().encode(text);
+  if (!action && (!text.trim() || bytes.length > 4096)) throw Error('invalid');
   const messageId = crypto.getRandomValues(new Uint8Array(16));
   const session = await messaging(d, chat);
-  const mlsMessage = await session.seal(bytes, messageId);
+  const mlsMessage = await session.seal(bytes, action ? aad(messageId) : messageId);
   const envelope = create(EnvelopeSchema, {
     groupId: id(chat.group),
     senderDevice: self(d).deviceId,
@@ -78,6 +132,7 @@ async function sealLine(d: Identity, chat: Chat, text: string) {
     mlsMessage,
   });
   return {
+    ...(action ? { action } : {}),
     key: hex(messageId),
     text,
     mine: true,
@@ -99,7 +154,22 @@ export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
     throw Error('invalid');
   const key = hex(e.messageId);
   if (h.lines.some((l) => l.key === key)) throw Error('invalid');
-  const own = hex(e.senderDevice) === hex(self(d).deviceId);
+  const me = hex(self(d).deviceId);
+  const own = hex(e.senderDevice) === me;
+  function apply(action: Action | undefined) {
+    const feed = pairFeed(d, chat);
+    project(
+      feed,
+      action,
+      key,
+      entry.seq,
+      own ? me : chat.peer,
+      '',
+      [me + ':', chat.peer + ':'],
+      me,
+    );
+    h.lines = feed.posts.map((p) => ({ key: p.key, text: p.text, mine: p.author === me }));
+  }
   if (e.kind === EntryKind.COMMIT) {
     if (own) {
       if (!h.rotation || h.rotation.frame !== encode(toBinary(EnvelopeSchema, e)))
@@ -112,17 +182,32 @@ export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
     delete h.rotation;
     h.lastRotation = h.lines.length;
   } else if (own) {
+    if (h.feed?.cancelled?.length) {
+      const n = h.feed.cancelled.indexOf(encode(await digest(toBinary(EnvelopeSchema, e))));
+      if (n >= 0) {
+        h.feed.cancelled.splice(n, 1);
+        h.cursor = String(entry.seq);
+        return;
+      }
+    }
     const first = h.pending[0];
     if (!first || first.frame !== encode(toBinary(EnvelopeSchema, e))) throw Error('invalid');
-    h.lines.push({ key, text: first.text, mine: true });
+    if (first.action || h.feed) apply(first.action ?? { kind: 'text', text: first.text });
+    else h.lines.push({ key, text: first.text, mine: true });
     h.pending.shift();
   } else {
     if (hex(e.senderDevice) !== chat.peer) throw Error('invalid');
-    const bytes = await (await messaging(d, chat)).open(e.mlsMessage, e.messageId);
-    if (bytes.length > 4096) throw Error('invalid');
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    if (!text.trim()) throw Error('invalid');
-    h.lines.push({ key, text, mine: false });
+    const { bytes, version } = await (
+      await messaging(d, chat)
+    ).open(e.mlsMessage, e.messageId, aad(e.messageId));
+    if (version === 2) apply(parse(bytes));
+    else {
+      if (bytes.length > 4096) throw Error('invalid');
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (!text.trim()) throw Error('invalid');
+      if (h.feed) apply({ kind: 'text', text });
+      else h.lines.push({ key, text, mine: false });
+    }
   }
   h.cursor = entry.seq.toString();
 }
@@ -139,7 +224,11 @@ export function checkpoint(chat: Chat) {
   return {
     group: chat.group,
     seq: BigInt(h.cursor),
-    dirty: !!h.rotation || h.pending.length > 0 || (h.cursor !== '1' && h.confirmed !== h.cursor),
+    dirty:
+      !!h.feed?.since ||
+      !!h.rotation ||
+      h.pending.length > 0 ||
+      (h.cursor !== '1' && h.confirmed !== h.cursor),
   };
 }
 
@@ -237,12 +326,17 @@ export async function exchange(
   }
 
   await finishRotation();
+  if (h.v2 && h.feed?.since) {
+    const batch = receipts(h.feed);
+    for (const a of batch) await pairAction(d, chat, a);
+    if (batch.length) await save();
+  }
   for (const item of [...h.pending]) {
     if (await send(item.frame)) continue;
     // Only an explicit epoch rejection plus an authenticated journal transition
     // permits replacing a frame. A timeout must leave its ID and bytes intact.
     if (h.pending[0] !== item) throw Error('invalid');
-    const replacement = await sealLine(d, chat, item.text);
+    const replacement = await sealLine(d, chat, item.text, item.action);
     h.pending[0] = replacement;
     await save();
     if (!(await send(replacement.frame))) throw Error('retry');

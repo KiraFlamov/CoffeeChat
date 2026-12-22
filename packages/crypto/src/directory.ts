@@ -12,12 +12,9 @@ import {
   verifiedPeer,
   type DirectData,
 } from './direct';
-import { encode, decode, hex } from './protocol';
-
-export function id(value: string) {
-  if (!/^[a-f0-9]{32}$/.test(value)) throw Error('invalid');
-  return Uint8Array.from(value.match(/../g) ?? [], (s) => parseInt(s, 16));
-}
+import { encode, decode, hex, id } from './protocol';
+import { GroupService } from '@coffeechat/proto/coffeechat/v1/group_pb';
+import { inbox, groupList } from './groups';
 
 export async function synchronize(
   d: Identity,
@@ -27,22 +24,37 @@ export async function synchronize(
   save: () => Promise<void>,
   peer?: string,
 ) {
-  const rpc = createClient(
-    DirectoryService,
-    createConnectTransport({
-      baseUrl: config.apiUrl,
-      useBinaryFormat: true,
-      defaultTimeoutMs: 12000,
-    }),
-  );
+  const transport = createConnectTransport({
+    baseUrl: config.apiUrl,
+    useBinaryFormat: true,
+    defaultTimeoutMs: 12000,
+  });
+  const rpc = createClient(DirectoryService, transport);
   const data: DirectData = (d.direct ??= { packages: [], chats: [] });
-  let warning = false;
+  let warning: boolean;
+  let inboxComplete: boolean;
+  try {
+    warning = await inbox(
+      d,
+      createClient(GroupService, transport),
+      config.adminKey,
+      fp,
+      options,
+      save,
+    );
+    inboxComplete = !warning;
+  } catch (e) {
+    if (!(e instanceof ConnectError)) throw e;
+    inboxComplete = e.code === Code.Unimplemented;
+    warning = !inboxComplete;
+  }
   const { items } = await rpc.readWelcomes({}, options());
   for (const item of items) {
     const ref = encode(item.packageRef);
     const existing = data.chats.find((c) => c.group === hex(item.groupId));
     let joined;
     try {
+      if (d.groups?.some((r) => r.group === hex(item.groupId))) throw Error('invalid');
       const sender = await verifiedPeer(item.sender, config.adminKey, fp);
       if (existing) {
         if (existing.peer !== hex(sender.deviceId) || existing.ref !== ref) throw Error('invalid');
@@ -83,7 +95,10 @@ export async function synchronize(
   const fill = async (count: number) => {
     const cs = await suite();
     data.packages = data.packages.filter(
-      (k) => k.expires > now - 86400 || items.some((item) => encode(item.packageRef) === k.ref),
+      (k) =>
+        !inboxComplete ||
+        k.expires > now - 86400 ||
+        items.some((item) => encode(item.packageRef) === k.ref),
     );
     for (let i = 0; i < count; i++) {
       const keys = await generatePackage(d, cs);
@@ -148,6 +163,7 @@ export async function synchronize(
   }
   return {
     available,
+    groups: groupList(d),
     warning,
     unavailable,
     chats: data.chats.map(({ peer, group }) => ({ peer, group })),

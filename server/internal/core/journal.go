@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -49,8 +53,8 @@ func entryKey(group []byte, seq uint64) []byte {
 }
 
 type delivery struct {
-	ack  *v1.SendAck
-	peer []byte
+	ack   *v1.SendAck
+	peers [][]byte
 }
 
 func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageRequest, transport port.Transport) (*v1.SendMessageResponse, error) {
@@ -68,6 +72,9 @@ func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageR
 			return nil, ErrAuthDenied
 		}
 		g, peer, err := member(ctx, tx, e.GroupId, id)
+		if errors.Is(err, port.ErrNotFound) {
+			return appendGroupMessage(ctx, tx, e, raw, digest)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -100,51 +107,79 @@ func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageR
 		if err = authWrite(ctx, tx, "mls-group", e.GroupId, g, nil); err != nil {
 			return nil, err
 		}
-		return &delivery{ack: ack, peer: peer}, nil
+		return &delivery{ack: ack, peers: [][]byte{peer}}, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if transport != nil && sent.peer != nil {
-		a.notify(ctx, sent.peer, transport)
-	}
+	a.notifyPeers(ctx, sent.peers, transport)
 	return &v1.SendMessageResponse{Ack: sent.ack}, nil
 }
 
-// Сигнал не содержит идентификаторов. Его потеря не отменяет запись в журнал.
-func (a *Auth) notify(parent context.Context, peer []byte, transport port.Transport) {
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
-	defer cancel()
-	conn, err := authResult(ctx, a, func(ctx context.Context, tx port.AuthTx) (string, error) {
-		id, err := tx.Get(ctx, "mls-online", peer)
+func readMany(ctx context.Context, tx port.AuthTx, kind string, ids [][]byte) (map[string][]byte, error) {
+	if batch, ok := tx.(port.AuthBatch); ok && len(ids) > 1 {
+		return batch.GetMany(ctx, kind, ids)
+	}
+	rows := make(map[string][]byte, len(ids))
+	for _, id := range ids {
+		data, err := tx.Get(ctx, kind, id)
+		if errors.Is(err, port.ErrNotFound) {
+			continue
+		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		c, err := authRead[chatConnection](ctx, tx, "chat", id)
-		if err != nil {
-			return "", err
-		}
-		s, err := activeSession(ctx, tx, c.SessionHash)
-		if err != nil {
-			return "", err
-		}
-		if !bytes.Equal(s.Device, peer) {
-			return "", ErrAuthDenied
-		}
-		return string(id), nil
-	})
+		rows[string(id)] = data
+	}
+	return rows, nil
+}
+
+// Resolve all links in a single transaction, matching the checks in activeSession.
+func onlinePeers(ctx context.Context, tx port.AuthTx, peers [][]byte) ([]string, error) {
+	online, err := readMany(ctx, tx, "mls-online", peers)
+	if err != nil || len(online) == 0 {
+		return nil, err
+	}
+	var ids [][]byte
+	for _, id := range online {
+		ids = append(ids, id)
+	}
+	chats, err := readMany(ctx, tx, "chat", ids)
 	if err != nil {
-		return
+		return nil, err
 	}
-	data, err := proto.Marshal(&v1.ServerFrame{Payload: &v1.ServerFrame_JournalChanged{JournalChanged: &v1.JournalChanged{}}})
-	if err == nil {
-		_ = transport.Send(ctx, conn, data)
+	hashes := make(map[string][]byte)
+	var keys [][]byte
+	for id, data := range chats {
+		var chat chatConnection
+		if json.Unmarshal(data, &chat) == nil && len(chat.SessionHash) != 0 {
+			hashes[id] = chat.SessionHash
+			keys = append(keys, chat.SessionHash)
+		}
 	}
+	sessions, err := readMany(ctx, tx, "session", keys)
+	if err != nil || len(sessions) == 0 {
+		return nil, err
+	}
+	devices, err := readMany(ctx, tx, "device", peers)
+	if err != nil {
+		return nil, err
+	}
+	var connections []string
+	for _, peer := range peers {
+		id := string(online[string(peer)])
+		var session sessionRecord
+		if _, ok := devices[string(peer)]; ok && id != "" && len(hashes[id]) > 0 &&
+			json.Unmarshal(sessions[string(hashes[id])], &session) == nil && bytes.Equal(session.Device, peer) {
+			connections = append(connections, id)
+		}
+	}
+	return connections, nil
 }
 
 func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJournalsRequest) (*v1.CheckJournalsResponse, error) {
 	groups := r.GetGroupIds()
-	if len(groups) == 0 || len(groups) > 12 {
+	if len(groups) == 0 || len(groups) > 12 || (len(r.Progress) != 0 && len(r.Progress) != len(groups)) {
 		return nil, ErrAuthInvalid
 	}
 	seen := make(map[string]bool, len(groups))
@@ -156,12 +191,44 @@ func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJourn
 	}
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.CheckJournalsResponse, error) {
 		out := &v1.CheckJournalsResponse{LastSeqs: make([]uint64, len(groups))}
+		remaining := pageSize
+		lookup := journalFor
+		if len(r.Progress) != 0 {
+			lookup = roomJournalFor
+		}
 		for i, group := range groups {
-			g, _, err := member(ctx, tx, group, id)
+			g, err := lookup(ctx, tx, group, id)
 			if err != nil {
 				return nil, err
 			}
-			out.LastSeqs[i] = g.NextSeq - 1
+			out.LastSeqs[i] = g.next - 1
+			if len(r.Progress) == 0 {
+				continue
+			}
+			progress := r.Progress[i]
+			if g.room == nil || progress == nil {
+				return nil, ErrAuthInvalid
+			}
+			if err := g.check(progress.JoinId, progress.AfterSeq); err != nil {
+				return nil, err
+			}
+			page, err := journalPage(ctx, tx, g, group, progress.AfterSeq, remaining)
+			if err != nil {
+				return nil, err
+			}
+			remaining -= len(page.Entries)
+			delta := &v1.GroupDelta{Page: page, Epoch: g.room.Epoch, OwnerDevice: g.room.Owner}
+			for _, m := range g.room.Members {
+				delta.PendingRemoval = delta.PendingRemoval || m.Pending
+			}
+			out.Deltas = append(out.Deltas, delta)
+		}
+		if len(r.Progress) != 0 {
+			inbox, err := optionalRecord[[]inboxItem](ctx, tx, inboxKind, id)
+			if err != nil {
+				return nil, err
+			}
+			out.HasGroupWelcomes = len(inbox) > 0
 		}
 		return out, nil
 	})
@@ -169,58 +236,167 @@ func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJourn
 
 func (a *Auth) ReadJournal(ctx context.Context, token []byte, r *v1.ReadJournalRequest) (*v1.ReadJournalResponse, error) {
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.ReadJournalResponse, error) {
-		g, _, err := member(ctx, tx, r.GetGroupId(), id)
+		g, err := journalFor(ctx, tx, r.GetGroupId(), id)
 		if err != nil {
 			return nil, err
 		}
-		if r.AfterSeq >= g.NextSeq {
-			return nil, ErrAuthState
+		if err := g.check(r.JoinId, r.AfterSeq); err != nil {
+			return nil, err
 		}
 		limit := r.Limit
 		if limit == 0 || limit > pageSize {
 			limit = pageSize
 		}
-		result := &v1.ReadJournalResponse{}
-		seq := r.AfterSeq + 1
-		for ; seq < g.NextSeq && len(result.Entries) < int(limit); seq++ {
-			e := &v1.Envelope{}
-			if seq == 1 {
-				// Первый commit уже сохранён при создании чата.
-				e = &v1.Envelope{GroupId: r.GroupId, SenderDevice: g.Sender, Kind: v1.EntryKind_ENTRY_KIND_COMMIT, MlsMessage: g.Commit}
-			} else {
-				raw, err := tx.Get(ctx, "mls-entry", entryKey(r.GroupId, seq))
-				if err != nil {
-					return nil, err
-				}
-				if err = proto.Unmarshal(raw, e); err != nil {
-					return nil, err
-				}
-			}
-			result.Entries = append(result.Entries, &v1.JournalEntry{Seq: seq, Envelope: e})
-		}
-		result.HasMore = seq < g.NextSeq
-		return result, nil
+		return journalPage(ctx, tx, g, r.GroupId, r.AfterSeq, int(limit))
 	})
+}
+
+// The caller must validate the current membership interval before reading.
+func journalPage(ctx context.Context, tx port.AuthTx, g journalAccess, group []byte, after uint64, limit int) (*v1.ReadJournalResponse, error) {
+	result := &v1.ReadJournalResponse{}
+	seq := after + 1
+	kind := "mls-entry"
+	if g.direct == nil {
+		kind = entryKind
+	}
+	var keys [][]byte
+	for i, count := seq, 0; i < g.next && count < limit; i, count = i+1, count+1 {
+		if i != 1 || g.direct == nil {
+			keys = append(keys, entryKey(group, i))
+		}
+	}
+	rows, err := readMany(ctx, tx, kind, keys)
+	if err != nil {
+		return nil, err
+	}
+	for ; seq < g.next && len(result.Entries) < limit; seq++ {
+		e := &v1.Envelope{}
+		if seq == 1 && g.direct != nil {
+			// Первый commit уже сохранён при создании чата.
+			e = &v1.Envelope{GroupId: group, SenderDevice: g.direct.Sender, Kind: v1.EntryKind_ENTRY_KIND_COMMIT, MlsMessage: g.direct.Commit}
+		} else {
+			raw, ok := rows[string(entryKey(group, seq))]
+			if !ok {
+				return nil, port.ErrNotFound
+			}
+			if err = proto.Unmarshal(raw, e); err != nil {
+				return nil, err
+			}
+		}
+		result.Entries = append(result.Entries, &v1.JournalEntry{Seq: seq, Envelope: e})
+	}
+	result.HasMore = seq < g.next
+	return result, nil
 }
 
 func (a *Auth) AdvanceCursor(ctx context.Context, token []byte, r *v1.AdvanceCursorRequest) (*v1.AdvanceCursorResponse, error) {
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.AdvanceCursorResponse, error) {
-		g, _, err := member(ctx, tx, r.GetGroupId(), id)
+		g, err := journalFor(ctx, tx, r.GetGroupId(), id)
 		if err != nil {
 			return nil, err
 		}
-		if r.Seq >= g.NextSeq {
-			return nil, ErrAuthState
+		if err := g.check(r.JoinId, r.Seq); err != nil {
+			return nil, err
 		}
 		key := bytes.Join([][]byte{id, r.GroupId}, nil)
-		old, err := optionalRecord[uint64](ctx, tx, "mls-cursor", key)
+		kind := "mls-cursor"
+		if g.direct == nil {
+			kind = cursorKind
+			key = intervalKey(r.GroupId, id, g.join)
+		}
+		old, err := optionalRecord[uint64](ctx, tx, kind, key)
 		if err != nil {
 			return nil, err
 		}
 		if old < r.Seq {
 			old = r.Seq
-			err = authWrite(ctx, tx, "mls-cursor", key, old, nil)
+			err = authWrite(ctx, tx, kind, key, old, nil)
 		}
 		return &v1.AdvanceCursorResponse{Seq: old}, err
 	})
+}
+
+func appendGroupMessage(ctx context.Context, tx port.AuthTx, e *v1.Envelope, raw, digest []byte) (*delivery, error) {
+	if e.Kind != v1.EntryKind_ENTRY_KIND_APPLICATION {
+		return nil, ErrAuthInvalid
+	}
+	g, err := authRead[room](ctx, tx, groupKind, e.GroupId)
+	if err != nil {
+		return nil, err
+	}
+	sender, err := g.active(e.SenderDevice)
+	if err != nil {
+		return nil, err
+	}
+	key := bytes.Join([][]byte{e.GroupId, e.MessageId}, nil)
+	prev, err := optionalRecord[groupReceipt](ctx, tx, "room-receipt", key)
+	if err != nil {
+		return nil, err
+	}
+	ack := &v1.SendAck{GroupId: e.GroupId, MessageId: e.MessageId, Seq: prev.Seq}
+	if prev.Seq != 0 {
+		if prev.Seq <= sender.JoinSeq || !bytes.Equal(prev.Sender, e.SenderDevice) || !bytes.Equal(prev.Digest, digest) {
+			return nil, ErrAuthState
+		}
+		return &delivery{ack: ack}, nil
+	}
+	if e.Epoch != g.Epoch {
+		return nil, &EpochConflict{Current: g.Epoch}
+	}
+	if g.NextSeq >= math.MaxInt64 {
+		return nil, ErrAuthState
+	}
+	var peers [][]byte
+	for _, m := range g.Members {
+		if m.Pending {
+			return nil, ErrAuthState
+		}
+		if !bytes.Equal(m.Device, e.SenderDevice) {
+			peers = append(peers, m.Device)
+		}
+	}
+	devices, err := readMany(ctx, tx, "device", peers)
+	if err != nil {
+		return nil, err
+	}
+	if len(devices) != len(peers) {
+		return nil, ErrAuthState
+	}
+	ack.Seq = g.NextSeq
+	g.NextSeq++
+	if err = tx.Put(ctx, entryKind, entryKey(e.GroupId, ack.Seq), raw, nil); err != nil {
+		return nil, err
+	}
+	if err = authWrite(ctx, tx, "room-receipt", key, groupReceipt{e.SenderDevice, digest, ack.Seq, g.Epoch}, nil); err != nil {
+		return nil, err
+	}
+	if err = authWrite(ctx, tx, groupKind, e.GroupId, g, nil); err != nil {
+		return nil, err
+	}
+	return &delivery{ack: ack, peers: peers}, nil
+}
+
+func (a *Auth) notifyPeers(parent context.Context, peers [][]byte, transport port.Transport) {
+	if transport == nil || len(peers) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	connections, err := authResult(ctx, a, func(ctx context.Context, tx port.AuthTx) ([]string, error) {
+		return onlinePeers(ctx, tx, peers)
+	})
+	if err != nil || len(connections) == 0 {
+		return
+	}
+	// No identifiers in the signal. Lost signals are recovered by polling.
+	data, err := proto.Marshal(&v1.ServerFrame{Payload: &v1.ServerFrame_JournalChanged{JournalChanged: &v1.JournalChanged{}}})
+	if err != nil {
+		return
+	}
+	var wg sync.WaitGroup
+	// At most nine recipients per group. No network I/O inside the write transaction.
+	for _, conn := range connections {
+		wg.Go(func() { _ = transport.Send(ctx, conn, data) })
+	}
+	wg.Wait()
 }

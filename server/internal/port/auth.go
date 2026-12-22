@@ -22,3 +22,8 @@ type AuthTx interface {
 const AdminLimit = 200
 
 type AuthRow struct{ ID, Payload []byte }
+
+// AuthBatch reads existing, unexpired records by exact key in the current transaction.
+type AuthBatch interface {
+	GetMany(ctx context.Context, kind string, ids [][]byte) (map[string][]byte, error)
+}

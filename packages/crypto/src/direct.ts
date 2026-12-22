@@ -38,12 +38,12 @@ export interface DirectData {
 
 export const suite = () => m.getCiphersuiteImpl('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519');
 export const self = (identity: Identity) => fromJsonString(DeviceBindingSchema, identity.binding);
-function read<T>(decoder: m.Decoder<T>, data: Uint8Array) {
+export function read<T>(decoder: m.Decoder<T>, data: Uint8Array) {
   const result = decoder(data, 0);
   if (!result || result[1] !== data.length) throw Error('invalid');
   return result[0];
 }
-function matches(credential: m.Credential, key: Uint8Array, b: DeviceBinding) {
+export function matches(credential: m.Credential, key: Uint8Array, b: DeviceBinding) {
   return (
     'identity' in credential &&
     credential.credentialType === m.defaultCredentialTypes.basic &&
@@ -58,15 +58,19 @@ function context(
 ): m.MlsContext {
   if (hex(me.deviceId) === hex(peer.deviceId) || hex(me.mlsKey) === hex(peer.mlsKey))
     throw Error('invalid');
+  return memberContext(cipherSuite, [me, peer]);
+}
+export function memberContext(
+  cipherSuite: m.CiphersuiteImpl,
+  members: DeviceBinding[],
+): m.MlsContext {
   return {
     cipherSuite,
     authService: {
-      batchSize: 2,
+      batchSize: members.length,
       async validateCredentialBatch(batches) {
         return batches.every((batch) =>
-          batch.every((c) =>
-            [me, peer].some((b) => matches(c.credential, c.signaturePublicKey, b)),
-          ),
+          batch.every((c) => members.some((b) => matches(c.credential, c.signaturePublicKey, b))),
         )
           ? { kind: 'ok' }
           : { kind: 'error', error: 'Unverified device' };
@@ -90,7 +94,7 @@ export async function verifiedPeer(
   await verifyApproval(admin, encode(device.adminSignature), bindingBytes(fp, b));
   return b;
 }
-async function fresh(d: Identity, cs: m.CiphersuiteImpl) {
+export async function fresh(d: Identity, cs: m.CiphersuiteImpl) {
   const me = self(d);
   if (!d.mls.d || d.mls.x !== encode(me.mlsKey)) throw Error('invalid');
   return m.generateKeyPackageWithKey({
@@ -284,7 +288,7 @@ export async function messaging(d: Identity, chat: Chat) {
       advance(result.newState);
       return data;
     },
-    async open(data: Uint8Array, id: Uint8Array) {
+    async open(data: Uint8Array, id: Uint8Array, event?: Uint8Array) {
       const message = read(m.mlsMessageDecoder, data);
       if (
         message.version !== m.protocolVersions.mls10 ||
@@ -295,12 +299,15 @@ export async function messaging(d: Identity, chat: Chat) {
       )
         throw Error('invalid');
       const result = await m.processMessage({ context: ctx, state, message });
-      if (result.kind !== 'applicationMessage' || hex(result.aad) !== hex(id))
+      if (
+        result.kind !== 'applicationMessage' ||
+        (hex(result.aad) !== hex(id) && (!event || hex(result.aad) !== hex(event)))
+      )
         throw Error('invalid');
       const leaf = m.getLeafNodeAt(state, result.senderLeafIndex);
       if (!matches(leaf.credential, leaf.signaturePublicKey, peer)) throw Error('invalid');
       advance(result.newState);
-      return result.message;
+      return { bytes: result.message, version: result.aad.length === 16 ? 1 : 2 };
     },
   };
 }

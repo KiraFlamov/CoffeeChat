@@ -157,6 +157,14 @@ func enrollTestDevice(t *testing.T, ctx context.Context, client coffeechatv1conn
 	auth *core.Auth, store port.AuthStore, admin ed25519.PrivateKey, origin string,
 ) (string, []byte) {
 	t.Helper()
+	token, id, _ := enrollSigningDevice(t, ctx, client, auth, store, admin, origin)
+	return token, id
+}
+
+func enrollSigningDevice(t *testing.T, ctx context.Context, client coffeechatv1connect.AuthServiceClient,
+	auth *core.Auth, store port.AuthStore, admin ed25519.PrivateKey, origin string,
+) (string, []byte, ed25519.PrivateKey) {
+	t.Helper()
 	loginPublic, loginPrivate, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +237,7 @@ func enrollTestDevice(t *testing.T, ctx context.Context, client coffeechatv1conn
 	if _, err := client.CompleteSession(ctx, proof); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("reused challenge did not fail: %v", err)
 	}
-	return session.Msg.GetBearerToken(), b.GetDeviceId()
+	return session.Msg.GetBearerToken(), b.GetDeviceId(), loginPrivate
 }
 
 func exchangeChatFrame(t *testing.T, ctx context.Context, url string, headers http.Header, frame []byte) *v1.ServerFrame {

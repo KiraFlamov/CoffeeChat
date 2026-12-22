@@ -3,6 +3,8 @@ import { EnvelopeSchema, JournalEntrySchema } from '@coffeechat/proto/coffeechat
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
   prepareRotation,
+  pairFeed,
+  pairAction,
   enqueue,
   receive,
   preview,
@@ -108,6 +110,45 @@ it('authenticates text, sender, sequence and ID in both directions across reload
   expect(preview(chat).lines.every((l) => !l.pending)).toBe(true);
   expect(JSON.stringify(preview(chat))).not.toContain('frame');
   await expect(enqueue(a, chat, 'ы'.repeat(2049))).rejects.toThrow();
+});
+
+it('preserves direct history and pending legacy text across upgrade, then applies v2 events', async () => {
+  const { a, b, chat, joined } = await pair();
+  async function deliver(c: typeof chat, seq: bigint) {
+    const frame = c.history?.pending[0]?.frame;
+    if (!frame) throw Error('missing frame');
+    const entry = create(JournalEntrySchema, {
+      seq,
+      envelope: fromBinary(EnvelopeSchema, decode(frame)),
+    });
+    await receive(a, chat, entry);
+    await receive(b, joined, entry);
+  }
+  await enqueue(a, chat, 'старый текст');
+  await deliver(chat, 2n);
+  await enqueue(b, joined, 'в старой очереди');
+  const old = pairFeed(a, chat).posts[0];
+  pairFeed(b, joined);
+  if (!old || !chat.history || !joined.history) throw Error('migration');
+  chat.history.v2 = joined.history.v2 = true;
+  await deliver(joined, 3n);
+  await pairAction(a, chat, { kind: 'edit', target: old.key, text: 'новая версия' });
+  await deliver(chat, 4n);
+  await pairAction(b, joined, { kind: 'reaction', target: old.key, emoji: '👍' });
+  await deliver(joined, 5n);
+  await pairAction(b, joined, { kind: 'text', text: 'ответ', reply: old.key });
+  await deliver(joined, 6n);
+  expect(preview(chat).posts?.map((p) => p.text)).toEqual([
+    'новая версия',
+    'в старой очереди',
+    'ответ',
+  ]);
+  expect(Object.values(preview(joined).posts?.[0]?.reactions ?? {})).toEqual(['👍']);
+  await expect(pairAction(b, joined, { kind: 'delete', target: old.key })).rejects.toThrow();
+  await pairAction(a, chat, { kind: 'delete', target: old.key });
+  await deliver(chat, 7n);
+  expect(preview(joined).posts?.[0]).toMatchObject({ deleted: true, text: '', reactions: {} });
+  expect(JSON.stringify(preview(chat))).not.toContain('новая версия');
 });
 
 const rpc = vi.hoisted(() => ({

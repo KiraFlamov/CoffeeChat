@@ -1,0 +1,76 @@
+.entry .rooms {
+  overflow-wrap: anywhere;
+  color: #503326;
+}
+.entry .rooms summary {
+  cursor: pointer;
+  padding: 9px 0;
+  font-weight: 600;
+}
+.entry .rooms details {
+  font-size: 14px;
+}
+.entry .rooms .roomCard,
+.entry .rooms .privacy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 10px 0;
+  text-align: left;
+}
+.entry .rooms .privacy {
+  justify-content: flex-start;
+}
+.entry .rooms .privacy input {
+  width: 18px;
+  height: 18px;
+  accent-color: #77432e;
+}
+.entry .rooms button:not(.primary, .textButton) {
+  font: inherit;
+  color: inherit;
+  background: #a5775221;
+  border: 1px solid #ab87675e;
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: 3px 4px 3px 0;
+  cursor: pointer;
+  min-height: 36px;
+}
+.entry .rooms .messages button:not(.primary) {
+  font-size: 14px;
+  background: #ffffff20;
+  border-color: currentColor;
+}
+.entry .rooms .messages summary {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 5px 0;
+}
+.entry .rooms .messages button[aria-pressed='true'] {
+  background: #ffe0a6;
+}
+.entry .rooms button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.entry .rooms .person {
+  border-bottom: 1px solid #ddcdbf;
+  padding: 8px 0;
+}
+.entry .rooms .messages .quote {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.entry .rooms .messages > div {
+  flex: none;
+}
+.entry .rooms :focus-visible {
+  outline: 3px solid #b87132;
+  outline-offset: 3px;
+}

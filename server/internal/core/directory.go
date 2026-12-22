@@ -188,6 +188,9 @@ func (a *Auth) CreateDirectChat(ctx context.Context, token []byte, r *v1.CreateD
 			}
 			return &v1.CreateDirectChatResponse{}, nil
 		}
+		if err := requireUnused(ctx, tx, groupKind, r.GroupId); err != nil {
+			return nil, err
+		}
 		key := reservationID(id, r.RequestId)
 		claim, err := optionalRecord[reservation](ctx, tx, "mls-claim", key)
 		if err != nil {

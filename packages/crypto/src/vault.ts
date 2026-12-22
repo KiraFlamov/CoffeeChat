@@ -2,6 +2,10 @@ import type { DirectData } from './direct';
 import { argon2id } from 'hash-wasm';
 
 export interface Identity {
+  events?: boolean;
+  privateReads?: boolean;
+  groups?: import('./groups').Room[];
+  creating?: import('./group-create').Creation;
   direct?: DirectData;
   login: JsonWebKey;
   mls: JsonWebKey;
