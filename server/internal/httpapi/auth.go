@@ -115,7 +115,7 @@ func AuthenticateChatFrame(ctx context.Context, auth *core.Auth, id string, data
 	if len(data) > ChatFrameSize || proto.Unmarshal(data, &frame) != nil || frame.GetAuthenticate() == nil {
 		return nil, core.ErrAuthInvalid
 	}
-	result, err := auth.AuthenticateChat(ctx, id, frame.GetAuthenticate().GetTicket())
+	result, err := auth.AuthenticateChat(ctx, id, frame.GetAuthenticate().GetTicket(), frame.GetAuthenticate().GetAcceptsTyping())
 	if err != nil {
 		return nil, err
 	}

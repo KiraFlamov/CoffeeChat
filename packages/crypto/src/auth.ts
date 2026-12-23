@@ -1,3 +1,4 @@
+import { Activity, type Patch } from './activity';
 import { changedGroups, checkpoint, enqueue, exchange, preview } from './journal';
 import { self } from './direct';
 import type { Identity } from './vault';
@@ -70,6 +71,7 @@ class Device {
   stopped = false;
   revision = 0;
   connection = 0;
+  readonly activity = new Activity();
   readonly reconnect = new Reconnect();
   constructor(readonly config: AuthConfig) {
     this.rpc = client(config.apiUrl);
@@ -185,6 +187,7 @@ class Device {
       );
       if (this.stopped) return { step: 'offline' };
       const session = await this.rpc.completeSession({ deviceId, loginRequestId, loginSignature });
+      this.activity.invalidate();
       this.bearer = session.bearerToken;
       this.expires = Number(session.expiresAt?.seconds ?? 0) * 1000;
       if (this.stopped) {
@@ -232,7 +235,9 @@ class Device {
           new Uint8Array(
             toBinary(
               ClientFrameSchema,
-              create(ClientFrameSchema, { payload: { case: 'authenticate', value: { ticket } } }),
+              create(ClientFrameSchema, {
+                payload: { case: 'authenticate', value: { ticket, acceptsTyping: true } },
+              }),
             ),
           ),
         );
@@ -245,20 +250,20 @@ class Device {
           clearTimeout(timer);
           this.revision++;
           this.connection++;
+          this.activity.clear();
           this.reconnect.connected(this.expires);
           socket.onmessage = ({ data }) => {
             try {
               if (!(data instanceof ArrayBuffer) || data.byteLength > 4096) throw Error('invalid');
-              if (
-                fromBinary(ServerFrameSchema, new Uint8Array(data)).payload.case ===
-                'journalChanged'
-              )
-                this.revision++;
+              const payload = fromBinary(ServerFrameSchema, new Uint8Array(data)).payload;
+              if (payload.case === 'journalChanged') this.revision++;
+              else if (payload.case === 'typingHint') this.activity.hint(payload.value);
             } catch {
               socket.close();
             }
           };
           socket.onclose = () => {
+            if (this.socket === socket) this.activity.clear();
             if (!this.stopped && this.socket === socket) this.reconnect.failed();
           };
           resolve();
@@ -333,7 +338,7 @@ import {
   decide,
 } from './room-sync';
 import { type Change } from './transition';
-import { type Action, markVisible } from './events';
+import { type Action, markVisible, markLocalRead, displayName } from './events';
 import { pairAction, pairFeed } from './journal';
 import { inbox } from './groups';
 function connection(d: Device) {
@@ -364,10 +369,76 @@ async function refreshRoom(
       save,
       intent,
       snapshot,
+      d.activity,
     );
   });
 }
 export const authApi = {
+  async changePush(change: Parameters<Activity['changePush']>[2]) {
+    return locked(async (d) => {
+      const { transport, options } = connection(d);
+      await d.activity.changePush(transport, options, change);
+      return d.activity.subscription;
+    });
+  },
+  async background() {
+    const d = active();
+    if (!d.activity.backgroundPush) return;
+    await locked(async (current) => {
+      if (current === d && current.activity.backgroundPush) current.socket?.close();
+    });
+  },
+  async privacy(patch?: Patch) {
+    return locked(async (d, i, save) => {
+      const { transport, options } = connection(d);
+      return d.activity.settings(
+        i,
+        save,
+        transport,
+        options,
+        d.socket?.readyState === WebSocket.OPEN,
+        patch,
+      );
+    });
+  },
+  async selectRoom(group: string, epoch: string) {
+    active().activity.select(group, epoch);
+  },
+  async typing(group: string, epoch: string) {
+    const start = Date.now();
+    await locked(async (d, i) => {
+      if (
+        d.socket?.readyState !== WebSocket.OPEN ||
+        !i.privacy?.typing ||
+        i.privacy.pending ||
+        Date.now() - start > 1000
+      )
+        return;
+      const room = i.groups?.filter((v) => v.group === group).at(-1);
+      if (
+        room &&
+        (room.epoch !== epoch || room.work?.ended || room.work?.leave || room.work?.blocked?.length)
+      )
+        return;
+      const { transport, options } = connection(d);
+      await d.activity.send(group, epoch, room?.joinId ?? '', transport, options);
+    });
+  },
+  async deviceFingerprint() {
+    return locked(async (d, i) => hex(await digest(bindingBytes(await d.fingerprint, self(i)))));
+  },
+  async profile(name?: string) {
+    return locked(async (d, i, save) => {
+      if (name !== undefined) {
+        const valid = displayName(name);
+        if (valid === undefined) throw Error('name');
+        i.displayName = valid;
+        await save();
+        d.revision++;
+      }
+      return i.displayName ?? '';
+    });
+  },
   async enableEvents() {
     return locked(async (d, identity, save) => {
       const { rpc, options } = connection(d);
@@ -394,7 +465,7 @@ export const authApi = {
         const rooms = activeRooms();
         if (!checkInbox && rooms.length) {
           try {
-            pages = await pollRooms(rooms, transport, options);
+            pages = await pollRooms(rooms, transport, options, d.activity);
           } catch (e) {
             // One inaccessible interval rejects the whole batch. Recover each room separately.
             if (
@@ -452,6 +523,8 @@ export const authApi = {
     return locked(async (d, i, save) => {
       if (!i.events || String(action.kind) === 'receipt') throw Error('version');
       const pair = i.direct?.chats.find((c) => c.group === group);
+      if (action.kind === 'text')
+        action = { ...action, displayName: i.displayName, composedAt: Date.now() };
       if (pair) await pairAction(i, pair, action);
       else enqueueRoom(i, currentRoom(i, group), action, confirmed);
       await save();
@@ -460,9 +533,14 @@ export const authApi = {
   },
   async visible(group: string, keys: string[]) {
     return locked(async (d, i, save) => {
-      if (i.privateReads || !i.events) return;
+      if (!i.events) return;
       const pair = i.direct?.chats.find((c) => c.group === group);
       const f = pair ? pairFeed(i, pair) : work(currentRoom(i, group)).feed;
+      const localChange = markLocalRead(f, keys);
+      if (i.privateReads) {
+        if (localChange) await save();
+        return;
+      }
       const alreadyScheduled = !!f.since;
       const before = f.seen?.length ?? 0;
       markVisible(f, keys, hex(self(i).deviceId));
@@ -471,7 +549,7 @@ export const authApi = {
         // The current group poll already scheduled the receipt. Visibility alone
         // doesn't invalidate every journal (including unrelated direct chats).
         if (pair || !alreadyScheduled) d.revision++;
-      }
+      } else if (localChange) await save();
     });
   },
   async readPrivacy(enabled: boolean) {
@@ -563,6 +641,7 @@ export const authApi = {
     return {
       revision: d.revision,
       connection: d.connection,
+      activity: d.activity.status(),
       online: !!d.bearer && d.socket?.readyState === WebSocket.OPEN,
     };
   },
@@ -596,7 +675,12 @@ export const authApi = {
     let groups: Set<string>;
     let failed = false;
     try {
-      groups = await changedGroups(points, current.config.apiUrl, current.headers());
+      groups = await changedGroups(
+        points,
+        current.config.apiUrl,
+        current.headers(),
+        current.activity,
+      );
     } catch {
       // Не задерживаем сохранённую очередь при сбое проверки остальных диалогов.
       groups = new Set(points.filter((p) => p.dirty).map((p) => p.group));
@@ -621,7 +705,7 @@ export const authApi = {
               }
             }
           }
-          await exchange(identity, chat, d.config.apiUrl, d.headers(), save);
+          await exchange(identity, chat, d.config.apiUrl, d.headers(), save, d.activity);
         });
       } catch {
         failed = true;

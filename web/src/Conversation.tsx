@@ -1,5 +1,6 @@
+import { Icon, Avatar } from './Icon';
 import { journalFallbackMs } from './syncTiming';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { CryptoWorker } from '@coffeechat/crypto';
 
 type Thread = Awaited<ReturnType<CryptoWorker['api']['queueText']>>;
@@ -100,7 +101,10 @@ const copy = {
     retry: 'Retry',
   },
 };
+export type LegacyDraft = { text: string; scroll: number };
 export function Conversation({
+  settingsButton,
+  drafts,
   thread,
   lang,
   back,
@@ -108,6 +112,8 @@ export function Conversation({
   notice,
   retry,
 }: {
+  settingsButton?: React.ReactNode;
+  drafts?: Map<string, LegacyDraft>;
   thread: Pick<Thread, 'peer' | 'lines' | 'group'>;
   lang: keyof typeof copy;
   back: () => void;
@@ -116,23 +122,36 @@ export function Conversation({
   retry: () => void;
 }) {
   const t = copy[lang];
-  const [draft, setDraft] = useState('');
+  const [initial] = useState(() => drafts?.get(thread.group));
+  const [draft, setDraft] = useState(initial?.text ?? '');
+  const first = useRef(true);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const tooLong = new TextEncoder().encode(draft).length > 4096;
   const disabled = saving || tooLong || !draft.trim();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.lines.length]);
+    if (el) el.scrollTop = first.current && initial ? initial.scroll : el.scrollHeight;
+    first.current = false;
+  }, [thread.lines.length, initial]);
+  useLayoutEffect(() => {
+    const el = log.current;
+    const current = { text: draft, scroll: el?.scrollTop ?? 0 };
+    drafts?.set(thread.group, current);
+    return () => {
+      current.scroll = el?.scrollTop ?? 0;
+    };
+  }, [draft, thread.group, drafts]);
   async function submit() {
     if (disabled) return;
     setSaving(true);
     setFailed(false);
     try {
+      const submitted = drafts?.get(thread.group);
       await send(thread.group, draft);
+      if (submitted && drafts?.get(thread.group) === submitted) submitted.text = '';
       setDraft('');
     } catch {
       setFailed(true);
@@ -143,11 +162,25 @@ export function Conversation({
   }
   return (
     <section className="conversation">
-      <button type="button" className="textButton" onClick={back}>
-        {t.back}
-      </button>
-      <strong>{t.peer}</strong>
-      <code>{thread.peer}</code>
+      <div className="chatHeading">
+        <button
+          type="button"
+          className="textButton back"
+          aria-label={t.back}
+          disabled={saving}
+          onClick={back}
+        >
+          <Icon name="back" />
+        </button>
+        <Avatar id={thread.peer} />
+        <h2 className="headingText">{thread.peer.slice(0, 8)}</h2>
+        {settingsButton}
+      </div>
+      <details className="membership">
+        <summary>{t.peer}</summary>
+        <code>{thread.peer}</code>
+        <code data-testid="group">{thread.group}</code>
+      </details>
       {notice && (
         <div role="status">
           {notice}{' '}
@@ -156,7 +189,7 @@ export function Conversation({
           </button>
         </div>
       )}
-      <div role="log" ref={log} className="messages">
+      <div role="log" tabIndex={0} aria-label={t.peer} ref={log} className="messages">
         {!thread.lines.length && <p>{t.empty}</p>}
         {thread.lines.map((l) => (
           <div data-testid="bubble" key={l.key} className={l.mine ? 'mine' : 'theirs'}>
@@ -166,31 +199,36 @@ export function Conversation({
           </div>
         ))}
       </div>
-      <textarea
-        aria-label={t.label}
-        placeholder={t.label}
-        rows={2}
-        ref={input}
-        value={draft}
-        readOnly={saving}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            void submit();
-          }
-        }}
-      />
+      <div className="composer">
+        <div className="write">
+          <textarea
+            aria-label={t.label}
+            placeholder={t.label}
+            rows={1}
+            ref={input}
+            value={draft}
+            readOnly={saving}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+        </div>
+        <button
+          type="button"
+          className="primary"
+          data-testid="send"
+          disabled={disabled}
+          onClick={() => void submit()}
+        >
+          <span className="sendTitle">{t.send}</span>
+          <Icon name="send" />
+        </button>
+      </div>
       {(tooLong || failed) && <p role="alert">{tooLong ? t.limit : t.failure}</p>}
-      <button
-        type="button"
-        className="primary"
-        data-testid="send"
-        disabled={disabled}
-        onClick={() => void submit()}
-      >
-        {t.send}
-      </button>
     </section>
   );
 }

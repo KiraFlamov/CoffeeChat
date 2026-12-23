@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package coffeechat.v1;
+
+// Только авторизованная сессия устройства.
+service ActivityService {
+  rpc ReadSettings(ReadSettingsRequest) returns (ReadSettingsResponse);
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+  rpc SetTyping(SetTypingRequest) returns (SetTypingResponse);
+}
+
+message ReadSettingsRequest {}
+
+message ReadSettingsResponse {
+  uint64 revision = 1; // Версия настроек для записи по сравнению.
+  bool show_online = 2; // Разрешено показывать подключение.
+  bool show_typing = 3; // Разрешена передача набора.
+  bytes subscription_id = 4; // Случайный ID привязки, пусто без подписки.
+  bytes application_server_key = 5; // Публичный VAPID, пусто при отключении пушей.
+  bool online_available = 6;
+  bool typing_available = 7;
+}
+
+message UpdateSettingsRequest {
+  uint64 revision = 1; // Ожидаемая версия записи.
+  optional bool show_online = 2; // Отсутствие сохраняет текущее значение.
+  optional bool show_typing = 3; // Независимо от видимости подключения.
+  oneof subscription {
+    PushBinding bind = 4; // Создать либо заменить привязку.
+    bytes unbind_id = 5; // Снять только указанную привязку.
+  }
+  bytes request_id = 6; // Случайные 16 байт на операцию.
+}
+
+message PushBinding {
+  string endpoint = 1; // Секретный HTTPS URL подписки.
+  bytes p256dh = 2; // Публичный ключ подписки браузера, 65 байт.
+  bytes auth = 3; // Секрет Web Push, 16 байт. Не ключ MLS.
+}
+
+message UpdateSettingsResponse {
+  uint64 revision = 1; // Новая версия.
+  bytes subscription_id = 2; // Текущая привязка без URL.
+}
+
+message SetTypingRequest {
+  bytes group_id = 1; // Журнал открытого диалога.
+  bytes join_id = 2; // Текущее вступление отправителя, пусто для личного чата.
+  uint64 epoch = 3; // Защита от устаревшего состава.
+}
+
+message SetTypingResponse {}
+
+message TypingHint {
+  bytes group_id = 1; // Только для действующего участника.
+  bytes sender_device = 2; // Из проверенной сессии.
+  uint64 epoch = 3; // Сверить с локальной эпохой.
+  int64 expires_unix_ms = 4; // Время исчезновения по часам сервера.
+}
+
+message OnlineSnapshot {
+  bytes group_id = 1; // Только запрошенный журнал.
+  uint64 epoch = 2; // Состав на момент проверки.
+  repeated bytes device_ids = 3; // Видимые подключённые участники без самого клиента.
+}

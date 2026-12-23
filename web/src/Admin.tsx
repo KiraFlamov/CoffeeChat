@@ -1,7 +1,11 @@
+import { Icon } from './Icon';
+import { adminNotificationTag } from './shellRoute';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Coffee } from './Coffee';
 import { AccessDenied, pair, request, sign, type Config, type Row } from './adminApi';
+import { registerShell } from './pwa';
+import { readAppearance } from './appearance';
 import './admin.css';
 
 const tabs = [
@@ -62,6 +66,9 @@ export default function Admin({ config }: { config: Config }) {
   const [confirm, setConfirm] = useState('');
   const [updated, setUpdated] = useState('');
   const [notify, setNotify] = useState(false);
+  const notificationsEnabled = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const epoch = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef(Date.now());
@@ -86,7 +93,11 @@ export default function Admin({ config }: { config: Config }) {
     setSearch('');
     setNote('');
     setBusy(false);
+    notificationsEnabled.current = false;
     setNotify(false);
+    trigger.current = null;
+    setUpdated('');
+    setLimited(false);
     setConfirm('');
     dialog.current?.close();
     pending.current = [];
@@ -115,9 +126,15 @@ export default function Admin({ config }: { config: Config }) {
     const result = await request(config, { Action: 'list', Token: s.Token });
     if (id !== epoch.current) return;
     const next = result.Rows.filter((r) => r.Kind === 'enrollment').map((r) => r.ID);
-    if (notify && next.some((v) => !pending.current.includes(v))) {
+    if (notify && !document.hidden && next.some((v) => !pending.current.includes(v))) {
       void navigator.serviceWorker.ready
-        .then((reg) => reg.showNotification('CoffeeChat', { body: 'Новая заявка на вход' }))
+        .then((reg) => {
+          if (id === epoch.current && !document.hidden && notificationsEnabled.current)
+            return reg.showNotification('CoffeeChat', {
+              body: 'Новая заявка на вход',
+              tag: adminNotificationTag,
+            });
+        })
         .catch(() => undefined);
     }
     pending.current = next;
@@ -131,8 +148,7 @@ export default function Admin({ config }: { config: Config }) {
     manifest.rel = 'manifest';
     manifest.href = '/admin.webmanifest';
     document.head.append(manifest);
-    if ('serviceWorker' in navigator)
-      void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    if ('serviceWorker' in navigator) void registerShell().catch(() => undefined);
     return () => manifest.remove();
   }, []);
   useEffect(() => {
@@ -159,7 +175,7 @@ export default function Admin({ config }: { config: Config }) {
     };
   }, [session]);
   useEffect(() => {
-    if (!session || busy || change) return;
+    if (!session || !notify || busy || change) return;
     const timer = setInterval(() => {
       if (!document.hidden) void run((id) => refresh(session, id));
     }, 45000);
@@ -167,7 +183,15 @@ export default function Admin({ config }: { config: Config }) {
   }, [session, busy, change, notify]);
   useEffect(() => {
     if (change) dialog.current?.showModal();
+    else if (trigger.current) {
+      if (trigger.current.isConnected && !trigger.current.disabled) trigger.current.focus();
+      else heading.current?.focus();
+      trigger.current = null;
+    }
   }, [change]);
+  useEffect(() => {
+    if (session) heading.current?.focus();
+  }, [tab, session]);
   function navigate(n: number) {
     setTab(n);
     setSearch('');
@@ -200,13 +224,13 @@ export default function Admin({ config }: { config: Config }) {
   );
   const brand = (
     <div className="admin-brand">
-      <span>☕</span> CoffeeChat <small>Admin</small>
+      <Icon name="coffee" /> CoffeeChat <small>Admin</small>
     </div>
   );
   const supported = window.isSecureContext && !!window.PublicKeyCredential && !!config.adminKey;
   if (!session)
     return (
-      <main className="adm gate">
+      <main className="adm gate" data-theme={readAppearance().palette}>
         <section>
           {brand}
           <Coffee />
@@ -326,7 +350,10 @@ export default function Admin({ config }: { config: Config }) {
               key={action}
               disabled={busy}
               className={action === 'approve' ? 'solid' : action === 'restore' ? '' : 'warn'}
-              onClick={() => ask(action, r)}
+              onClick={(e) => {
+                trigger.current = e.currentTarget;
+                ask(action, r);
+              }}
             >
               {verbs[action]}
             </button>
@@ -338,10 +365,10 @@ export default function Admin({ config }: { config: Config }) {
   const group = (items: Row[], empty: string) =>
     items.length ? items.map(card) : <p className="empty">{empty}</p>;
   return (
-    <div className="adm board">
+    <div className="adm board" data-theme={readAppearance().palette}>
       <aside>
         {brand}
-        <nav>
+        <nav aria-label="Разделы управления">
           {tabs.map((name, i) => (
             <button
               key={name}
@@ -361,8 +388,9 @@ export default function Admin({ config }: { config: Config }) {
       <main>
         <header>
           <div>
-            <small>COFFEECHAT / ADMIN</small>
-            <h1>{tabs[tab]}</h1>
+            <h1 ref={heading} tabIndex={-1}>
+              {tabs[tab]}
+            </h1>
           </div>
           <button disabled={busy} onClick={() => void run((id) => refresh(session, id))}>
             {busy ? 'Подождите…' : 'Обновить'}
@@ -385,16 +413,11 @@ export default function Admin({ config }: { config: Config }) {
                 </button>
               ))}
             </div>
-            <div className="feature">
-              <div>
-                <h2>Пригласить в чат</h2>
-                <p>Одно приглашение для одного устройства</p>
-                <button onClick={() => navigate(2)}>Создать приглашение</button>
-              </div>
-              <Coffee />
-            </div>
             <h2>Ожидают одобрения</h2>
             {group(requests, 'Новых заявок нет')}
+            <button className="inviteAction" onClick={() => navigate(2)}>
+              + Создать приглашение
+            </button>
           </>
         )}
         {tab === 1 && group(requests, 'Нет заявок на рассмотрении')}
@@ -439,12 +462,15 @@ export default function Admin({ config }: { config: Config }) {
           <>
             <input
               type="search"
+              aria-label="Поиск по ID пользователя или устройства"
               placeholder="Поиск по ID пользователя или устройства"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
             {group(
-              users.filter((r) => (r.Detail + ' ' + r.ID).includes(search.trim().toLowerCase())),
+              users.filter((r) =>
+                (r.Detail + ' ' + r.ID).toLowerCase().includes(search.trim().toLowerCase()),
+              ),
               'Пользователи не найдены',
             )}
           </>
@@ -493,8 +519,10 @@ export default function Admin({ config }: { config: Config }) {
               <h2>Уведомления</h2>
               <p>Проверять новые заявки каждые 45 секунд, пока панель открыта и видна.</p>
               <button
+                disabled={busy}
+                aria-pressed={notify}
                 onClick={() =>
-                  void run(async () => {
+                  void run(async (id) => {
                     if (
                       !notify &&
                       (!('Notification' in window) ||
@@ -504,6 +532,8 @@ export default function Admin({ config }: { config: Config }) {
                       throw Error(
                         'Уведомления недоступны. На iPhone установите панель на экран «Домой».',
                       );
+                    if (id !== epoch.current) return;
+                    notificationsEnabled.current = !notify;
                     setNotify(!notify);
                   })
                 }
@@ -515,8 +545,15 @@ export default function Admin({ config }: { config: Config }) {
         )}
       </main>
       {change && (
-        <dialog ref={dialog} onCancel={() => setChange(undefined)}>
-          <h2>{verbs[change.action]}?</h2>
+        <dialog
+          ref={dialog}
+          aria-labelledby="admin-confirm"
+          onCancel={(event) => {
+            if (busy) event.preventDefault();
+            else setChange(undefined);
+          }}
+        >
+          <h2 id="admin-confirm">{verbs[change.action]}?</h2>
           <code>
             {change.row.Kind === 'invite'
               ? change.row.Detail
@@ -537,6 +574,9 @@ export default function Admin({ config }: { config: Config }) {
             <p>
               Восстановить вход будет нельзя. Зашифрованные сообщения у собеседников сохранятся.
             </p>
+          )}
+          {['revoke', 'retire'].includes(change.action) && (
+            <p>Этот ключ и его синхронизированные копии потеряют доступ к панели.</p>
           )}
           {message}
           <div className="actions">

@@ -201,6 +201,15 @@ func (a *Auth) change(ctx context.Context, tx port.AuthTx, r AdminRequest, out *
 		}
 		return tx.Delete(ctx, "invite", id)
 	case "end":
+		session, err := optionalRecord[sessionRecord](ctx, tx, "session", id)
+		if err != nil {
+			return err
+		}
+		if len(session.Device) > 0 {
+			if err = removeSubscription(ctx, tx, session.Device, nil); err != nil {
+				return err
+			}
+		}
 		return tx.Delete(ctx, "session", id)
 	case "revoke":
 		if r.Target == r.ID {
@@ -221,6 +230,11 @@ func (a *Auth) change(ctx context.Context, tx port.AuthTx, r AdminRequest, out *
 		device, err := tx.Get(ctx, from, id)
 		if err != nil {
 			return err
+		}
+		if r.Action != "restore" {
+			if err := clearActivity(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		if r.Action == "block" {
 			// Terminate existing sessions even when access is subsequently restored.

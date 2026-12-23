@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sync"
-	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -53,12 +51,16 @@ func entryKey(group []byte, seq uint64) []byte {
 }
 
 type delivery struct {
+	page  *v1.ReadJournalResponse
 	ack   *v1.SendAck
 	peers [][]byte
 }
 
 func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageRequest, transport port.Transport) (*v1.SendMessageResponse, error) {
 	e := r.GetEnvelope()
+	if r.GetRequestPush() && e.GetKind() != v1.EntryKind_ENTRY_KIND_APPLICATION {
+		return nil, ErrAuthInvalid
+	}
 	if len(e.GetGroupId()) != 16 || len(e.GetMessageId()) != 16 || len(e.GetSenderDevice()) != 16 || (e.GetKind() != v1.EntryKind_ENTRY_KIND_APPLICATION && e.GetKind() != v1.EntryKind_ENTRY_KIND_COMMIT) || len(e.GetMlsMessage()) == 0 || len(e.GetMlsMessage()) > 8192 {
 		return nil, ErrAuthInvalid
 	}
@@ -73,7 +75,7 @@ func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageR
 		}
 		g, peer, err := member(ctx, tx, e.GroupId, id)
 		if errors.Is(err, port.ErrNotFound) {
-			return appendGroupMessage(ctx, tx, e, raw, digest)
+			return appendGroupMessage(ctx, tx, e, raw, digest, r.Progress)
 		}
 		if err != nil {
 			return nil, err
@@ -112,8 +114,12 @@ func (a *Auth) SendMessage(ctx context.Context, token []byte, r *v1.SendMessageR
 	if err != nil {
 		return nil, err
 	}
-	a.notifyPeers(ctx, sent.peers, transport)
-	return &v1.SendMessageResponse{Ack: sent.ack}, nil
+	if r.RequestPush {
+		a.deliver(ctx, sent.peers, transport, e)
+	} else {
+		a.notifyPeers(ctx, sent.peers, transport)
+	}
+	return &v1.SendMessageResponse{Ack: sent.ack, Page: sent.page}, nil
 }
 
 func readMany(ctx context.Context, tx port.AuthTx, kind string, ids [][]byte) (map[string][]byte, error) {
@@ -136,6 +142,21 @@ func readMany(ctx context.Context, tx port.AuthTx, kind string, ids [][]byte) (m
 
 // Resolve all links in a single transaction, matching the checks in activeSession.
 func onlinePeers(ctx context.Context, tx port.AuthTx, peers [][]byte) ([]string, error) {
+	routes, err := activeRoutes(ctx, tx, peers)
+	var ids []string
+	for _, r := range routes {
+		ids = append(ids, r.conn)
+	}
+	return ids, err
+}
+
+type route struct {
+	device []byte
+	conn   string
+	typing bool
+}
+
+func activeRoutes(ctx context.Context, tx port.AuthTx, peers [][]byte) ([]route, error) {
 	online, err := readMany(ctx, tx, "mls-online", peers)
 	if err != nil || len(online) == 0 {
 		return nil, err
@@ -149,11 +170,13 @@ func onlinePeers(ctx context.Context, tx port.AuthTx, peers [][]byte) ([]string,
 		return nil, err
 	}
 	hashes := make(map[string][]byte)
+	accepts := map[string]bool{}
 	var keys [][]byte
 	for id, data := range chats {
 		var chat chatConnection
 		if json.Unmarshal(data, &chat) == nil && len(chat.SessionHash) != 0 {
 			hashes[id] = chat.SessionHash
+			accepts[id] = chat.AcceptsTyping
 			keys = append(keys, chat.SessionHash)
 		}
 	}
@@ -165,13 +188,13 @@ func onlinePeers(ctx context.Context, tx port.AuthTx, peers [][]byte) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	var connections []string
+	var connections []route
 	for _, peer := range peers {
 		id := string(online[string(peer)])
 		var session sessionRecord
 		if _, ok := devices[string(peer)]; ok && id != "" && len(hashes[id]) > 0 &&
 			json.Unmarshal(sessions[string(hashes[id])], &session) == nil && bytes.Equal(session.Device, peer) {
-			connections = append(connections, id)
+			connections = append(connections, route{peer, id, accepts[id]})
 		}
 	}
 	return connections, nil
@@ -189,6 +212,9 @@ func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJourn
 		}
 		seen[string(group)] = true
 	}
+	if len(r.OnlineGroupId) > 0 && !seen[string(r.OnlineGroupId)] {
+		return nil, ErrAuthInvalid
+	}
 	return authorized(ctx, a, token, func(ctx context.Context, tx port.AuthTx, id []byte) (*v1.CheckJournalsResponse, error) {
 		out := &v1.CheckJournalsResponse{LastSeqs: make([]uint64, len(groups))}
 		remaining := pageSize
@@ -202,6 +228,12 @@ func (a *Auth) CheckJournals(ctx context.Context, token []byte, r *v1.CheckJourn
 				return nil, err
 			}
 			out.LastSeqs[i] = g.next - 1
+			if a.online && bytes.Equal(group, r.OnlineGroupId) && (g.direct != nil || len(r.Progress) > 0 && bytes.Equal(g.join, r.Progress[i].GetJoinId())) {
+				out.Online, err = a.snapshot(ctx, tx, id, group, g)
+				if err != nil {
+					return nil, err
+				}
+			}
 			if len(r.Progress) == 0 {
 				continue
 			}
@@ -316,7 +348,7 @@ func (a *Auth) AdvanceCursor(ctx context.Context, token []byte, r *v1.AdvanceCur
 	})
 }
 
-func appendGroupMessage(ctx context.Context, tx port.AuthTx, e *v1.Envelope, raw, digest []byte) (*delivery, error) {
+func appendGroupMessage(ctx context.Context, tx port.AuthTx, e *v1.Envelope, raw, digest []byte, progress *v1.GroupProgress) (*delivery, error) {
 	if e.Kind != v1.EntryKind_ENTRY_KIND_APPLICATION {
 		return nil, ErrAuthInvalid
 	}
@@ -362,6 +394,25 @@ func appendGroupMessage(ctx context.Context, tx port.AuthTx, e *v1.Envelope, raw
 	if len(devices) != len(peers) {
 		return nil, ErrAuthState
 	}
+	// Read only the intervening records before writing. A retry or a long
+	// gap still uses ReadJournal. Never advance the durable cursor here.
+	var page *v1.ReadJournalResponse
+	if progress != nil {
+		j := journalAccess{next: g.NextSeq, floor: sender.JoinSeq, join: sender.JoinID, room: &g}
+		if err := j.check(progress.JoinId, progress.AfterSeq); err != nil {
+			return nil, err
+		}
+		if g.NextSeq-progress.AfterSeq <= pageSize {
+			page = &v1.ReadJournalResponse{}
+			if g.NextSeq-progress.AfterSeq > 1 {
+				page, err = journalPage(ctx, tx, j, e.GroupId, progress.AfterSeq, pageSize-1)
+				if err != nil {
+					return nil, err
+				}
+			}
+			page.Entries = append(page.Entries, &v1.JournalEntry{Seq: g.NextSeq, Envelope: e})
+		}
+	}
 	ack.Seq = g.NextSeq
 	g.NextSeq++
 	if err = tx.Put(ctx, entryKind, entryKey(e.GroupId, ack.Seq), raw, nil); err != nil {
@@ -373,30 +424,5 @@ func appendGroupMessage(ctx context.Context, tx port.AuthTx, e *v1.Envelope, raw
 	if err = authWrite(ctx, tx, groupKind, e.GroupId, g, nil); err != nil {
 		return nil, err
 	}
-	return &delivery{ack: ack, peers: peers}, nil
-}
-
-func (a *Auth) notifyPeers(parent context.Context, peers [][]byte, transport port.Transport) {
-	if transport == nil || len(peers) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
-	defer cancel()
-	connections, err := authResult(ctx, a, func(ctx context.Context, tx port.AuthTx) ([]string, error) {
-		return onlinePeers(ctx, tx, peers)
-	})
-	if err != nil || len(connections) == 0 {
-		return
-	}
-	// No identifiers in the signal. Lost signals are recovered by polling.
-	data, err := proto.Marshal(&v1.ServerFrame{Payload: &v1.ServerFrame_JournalChanged{JournalChanged: &v1.JournalChanged{}}})
-	if err != nil {
-		return
-	}
-	var wg sync.WaitGroup
-	// At most nine recipients per group. No network I/O inside the write transaction.
-	for _, conn := range connections {
-		wg.Go(func() { _ = transport.Send(ctx, conn, data) })
-	}
-	wg.Wait()
+	return &delivery{ack: ack, peers: peers, page: page}, nil
 }

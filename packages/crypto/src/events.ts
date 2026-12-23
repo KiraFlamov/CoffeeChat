@@ -2,14 +2,32 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { ChatEventSchema } from '@coffeechat/proto/coffeechat/v1/group_pb';
 import { hex, id } from './protocol';
 
+export function displayName(raw: string) {
+  const name = raw.normalize('NFC').trim();
+  if (
+    /[\p{Cc}\p{Bidi_Control}\p{Cs}]/u.test(raw) ||
+    Array.from(name).length > 32 ||
+    new TextEncoder().encode(name).length > 128
+  )
+    return undefined;
+  return name;
+}
 export type Action =
-  | { kind: 'text'; text: string; reply?: string | undefined }
+  | {
+      kind: 'text';
+      text: string;
+      composedAt?: number | undefined;
+      displayName?: string | undefined;
+      reply?: string | undefined;
+    }
   | { kind: 'edit'; target: string; text: string }
   | { kind: 'delete'; target: string }
   | { kind: 'reaction'; target: string; emoji: string }
   | { kind: 'title'; title: string }
   | { kind: 'receipt'; through: string; from?: string | undefined; to?: string | undefined };
 export interface Post {
+  unread?: boolean;
+  composedAt?: number | undefined;
   key: string;
   seq: string;
   author: string;
@@ -24,6 +42,7 @@ export interface Post {
   read: string[];
 }
 export interface Feed {
+  names?: Record<string, { seq: string; name: string }>;
   hiddenThrough?: string;
   cancelled?: string[];
   posts: Post[];
@@ -52,7 +71,12 @@ export function serialize(a: Action) {
       return a.kind === 'text'
         ? pack({
             case: 'text',
-            value: { text: a.text, replyTo: a.reply ? id(a.reply) : new Uint8Array() },
+            value: {
+              text: a.text,
+              composedUnixMs: a.composedAt === undefined ? undefined : BigInt(a.composedAt),
+              displayName: a.displayName === undefined ? undefined : displayName(a.displayName),
+              replyTo: a.reply ? id(a.reply) : new Uint8Array(),
+            },
           })
         : pack({ case: 'edit', value: { text: a.text, target: id(a.target) } });
     }
@@ -88,6 +112,14 @@ export function parse(bytes: Uint8Array): Action | undefined {
         return {
           kind: 'text',
           text: b.value.text,
+          composedAt:
+            b.value.composedUnixMs &&
+            b.value.composedUnixMs > 0n &&
+            b.value.composedUnixMs < 253402300800000n
+              ? Number(b.value.composedUnixMs)
+              : undefined,
+          displayName:
+            b.value.displayName === undefined ? undefined : displayName(b.value.displayName),
           reply: b.value.replyTo.length ? hex(b.value.replyTo) : undefined,
         };
       case 'edit':
@@ -198,13 +230,24 @@ export function project(
   }
   const base = { key, seq: String(seq), author, audience, reactions: {}, delivered: [], read: [] };
   if (a.kind === 'text') {
+    const name = a.displayName === undefined ? undefined : displayName(a.displayName);
+    const previous = feed.names?.[author];
+    if (name !== undefined && (!previous || BigInt(previous.seq) < seq)) {
+      (feed.names ??= {})[author] = { seq: String(seq), name };
+    }
     const reply =
       a.reply && feed.posts.some((p) => p.key === a.reply)
         ? a.reply
         : a.reply
           ? 'missing'
           : undefined;
-    feed.posts.push({ ...base, text: a.text, reply });
+    feed.posts.push({
+      ...base,
+      text: a.text,
+      reply,
+      composedAt: a.composedAt,
+      unread: author !== me,
+    });
     return;
   }
   const p = feed.posts.find((p) => p.key === a.target);
@@ -228,6 +271,16 @@ export function project(
       delete p.edited;
     }
   }
+}
+export function markLocalRead(feed: Feed, keys: string[]) {
+  const visible = new Set(keys);
+  let changed = false;
+  for (const p of feed.posts)
+    if (p.unread && visible.has(p.key)) {
+      delete p.unread;
+      changed = true;
+    }
+  return changed;
 }
 export function markVisible(feed: Feed, keys: string[], me: string) {
   const seen = (feed.seen ??= []);

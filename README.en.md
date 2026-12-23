@@ -7,6 +7,12 @@ A web messenger with end-to-end encryption for a small private group.
 
 [Русская версия](README.md)
 
+## On your phone
+
+Open the chat online and add it to your home screen from the browser menu. On iPhone, choose **Share → Add to Home Screen**. Once the app shell is cached, you can unlock saved history offline with your PIN. Finish composing messages before updating. Drafts live in the open tab's memory.
+
+Settings let you choose a theme, set a display name and control presence and typing indicators independently. Peers receive your name in new MLS messages. Indicators and notifications depend on server configuration. Web Push displays “Новое сообщение” (New message) on the lock screen without the sender's name or message text.
+
 ## Groups and message actions
 
 Close older CoffeeChat tabs, sign in, and select **Enable groups and new messages → Upgrade this device** on each device. Older clients cannot read the new format. A direct chat switches formats when both participants enable support.

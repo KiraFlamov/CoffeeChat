@@ -141,7 +141,10 @@ resource "yandex_serverless_container" "server" {
       }, var.admin_public_key == "" ? {} : {
       COFFEECHAT_ADMIN_PUBLIC_KEY = var.admin_public_key
       COFFEECHAT_WEB_ORIGIN       = local.web_origin
-    })
+      }, var.folder_name == "staging" ? {
+      COFFEECHAT_ONLINE = "1"
+      COFFEECHAT_TYPING = "1"
+    } : {})
   }
 
   # Права должны быть выданы до первого запуска контейнера.

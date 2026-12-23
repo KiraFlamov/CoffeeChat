@@ -1,13 +1,31 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 // Адреса API подставляются при сборке и в исходниках не хранятся.
 const requiredEnv = ['VITE_API_URL', 'VITE_WS_URL'] as const;
 
 export default defineConfig(({ command, mode }) => {
-  const plugins = [react(), tailwindcss()];
+  const plugins = [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      // Манифесты чата и панели лежат в public/ и подключаются каждый на своей странице.
+      manifest: false,
+      injectRegister: false,
+      injectManifest: {
+        globPatterns: ['index.html', 'chat*', 'assets/*.{js,css,woff2,wasm}'],
+        // Панель администратора офлайн не работает и в кеш чата не попадает.
+        globIgnores: ['assets/Admin-*'],
+      },
+      devOptions: { enabled: true, type: 'module' },
+    }),
+  ];
   if (command === 'build') {
     // Сборка без адресов падает сразу, а не подставляет адрес по умолчанию.
     // Файлы .env ищутся там же, где их ищет сам Vite: в каталоге запуска (web/).
@@ -26,7 +44,7 @@ export default defineConfig(({ command, mode }) => {
     const policy = [
       "default-src 'none'",
       "script-src 'self' 'wasm-unsafe-eval'",
-      // Диагностика регистрирует /sw.js, криптография работает в blob-воркере.
+      // Оболочка регистрирует /sw.js, криптография работает в blob-воркере.
       "worker-src 'self' blob:",
       "style-src 'self'",
       "img-src 'self' data:",

@@ -1247,11 +1247,13 @@ func (*ChatEvent_Receipt) isChatEvent_Body() {}
 func (*ChatEvent_Title) isChatEvent_Body() {}
 
 type ChatText struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`                      // 1–4096 байт UTF-8 после проверки непустоты.
-	ReplyTo       []byte                 `protobuf:"bytes,2,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"` // ID исходного сообщения либо пусто.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Text           string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`                      // 1–4096 байт UTF-8 после проверки непустоты.
+	ReplyTo        []byte                 `protobuf:"bytes,2,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"` // ID исходного сообщения либо пусто.
+	DisplayName    *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3,oneof" json:"display_name,omitempty"`
+	ComposedUnixMs *int64                 `protobuf:"varint,4,opt,name=composed_unix_ms,json=composedUnixMs,proto3,oneof" json:"composed_unix_ms,omitempty"` // Время постановки в очередь по часам отправителя. Не определяет порядок.
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ChatText) Reset() {
@@ -1296,6 +1298,20 @@ func (x *ChatText) GetReplyTo() []byte {
 		return x.ReplyTo
 	}
 	return nil
+}
+
+func (x *ChatText) GetDisplayName() string {
+	if x != nil && x.DisplayName != nil {
+		return *x.DisplayName
+	}
+	return ""
+}
+
+func (x *ChatText) GetComposedUnixMs() int64 {
+	if x != nil && x.ComposedUnixMs != nil {
+		return *x.ComposedUnixMs
+	}
+	return 0
 }
 
 type ChatEdit struct {
@@ -1637,10 +1653,14 @@ const file_coffeechat_v1_group_proto_rawDesc = "" +
 	"\breaction\x18\x04 \x01(\v2\x1b.coffeechat.v1.ChatReactionH\x00R\breaction\x126\n" +
 	"\areceipt\x18\x05 \x01(\v2\x1a.coffeechat.v1.ChatReceiptH\x00R\areceipt\x120\n" +
 	"\x05title\x18\x06 \x01(\v2\x18.coffeechat.v1.ChatTitleH\x00R\x05titleB\x06\n" +
-	"\x04body\"9\n" +
+	"\x04body\"\xb6\x01\n" +
 	"\bChatText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x19\n" +
-	"\breply_to\x18\x02 \x01(\fR\areplyTo\"6\n" +
+	"\breply_to\x18\x02 \x01(\fR\areplyTo\x12&\n" +
+	"\fdisplay_name\x18\x03 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12-\n" +
+	"\x10composed_unix_ms\x18\x04 \x01(\x03H\x01R\x0ecomposedUnixMs\x88\x01\x01B\x0f\n" +
+	"\r_display_nameB\x13\n" +
+	"\x11_composed_unix_ms\"6\n" +
 	"\bChatEdit\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\fR\x06target\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"$\n" +
@@ -1774,6 +1794,7 @@ func file_coffeechat_v1_group_proto_init() {
 		(*ChatEvent_Receipt)(nil),
 		(*ChatEvent_Title)(nil),
 	}
+	file_coffeechat_v1_group_proto_msgTypes[18].OneofWrappers = []any{}
 	file_coffeechat_v1_group_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

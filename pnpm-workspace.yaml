@@ -4,5 +4,6 @@ packages:
 allowBuilds:
   '@bufbuild/buf': true
 overrides:
+  'glob@<14.0.6': 14.0.6
   'cross-spawn@<7.1.1': 7.1.1
   'minimatch@<11.0.10': 11.0.10

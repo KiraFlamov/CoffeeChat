@@ -2,6 +2,13 @@ import type { DirectData } from './direct';
 import { argon2id } from 'hash-wasm';
 
 export interface Identity {
+  displayName?: string;
+  privacy?: {
+    online: boolean;
+    typing: boolean;
+    revision: string;
+    pending?: { online?: boolean; typing?: boolean; request: string };
+  };
   events?: boolean;
   privateReads?: boolean;
   groups?: import('./groups').Room[];

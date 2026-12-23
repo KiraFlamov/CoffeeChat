@@ -79,6 +79,8 @@ export function preview(chat: Chat) {
     group: chat.group,
     peer: chat.peer,
     events: h.v2,
+    epoch: h.v2 ? String(restore(chat).groupContext.epoch) : '',
+    names: h.feed?.names ?? {},
     receiptsPending: !!h.feed?.since && !!h.v2,
     posts: h.feed?.posts,
     drafts: h.pending
@@ -113,7 +115,13 @@ export async function prepareRotation(d: Identity, chat: Chat) {
 }
 
 export async function enqueue(d: Identity, chat: Chat, text: string) {
-  if (history(chat).v2) return pairAction(d, chat, { kind: 'text', text });
+  if (history(chat).v2)
+    return pairAction(d, chat, {
+      kind: 'text',
+      text,
+      composedAt: Date.now(),
+      displayName: d.displayName,
+    });
   history(chat).pending.push(await sealLine(d, chat, text));
 }
 
@@ -140,7 +148,12 @@ async function sealLine(d: Identity, chat: Chat, text: string, action?: Action) 
   };
 }
 
-export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
+export async function receive(
+  d: Identity,
+  chat: Chat,
+  entry: JournalEntry,
+  activity?: import('./activity').Activity,
+) {
   const h = history(chat);
   const e = entry.envelope;
   if (
@@ -156,6 +169,7 @@ export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
   if (h.lines.some((l) => l.key === key)) throw Error('invalid');
   const me = hex(self(d).deviceId);
   const own = hex(e.senderDevice) === me;
+  const entryEpoch = e.epoch;
   function apply(action: Action | undefined) {
     const feed = pairFeed(d, chat);
     project(
@@ -168,6 +182,7 @@ export async function receive(d: Identity, chat: Chat, entry: JournalEntry) {
       [me + ':', chat.peer + ':'],
       me,
     );
+    if (!own && action?.kind === 'text') activity?.received(chat.group, entryEpoch, chat.peer);
     h.lines = feed.posts.map((p) => ({ key: p.key, text: p.text, mine: p.author === me }));
   }
   if (e.kind === EntryKind.COMMIT) {
@@ -237,21 +252,24 @@ export async function changedGroups(
   points: ReturnType<typeof checkpoint>[],
   apiUrl: string,
   headers: { Authorization: string },
+  activity?: import('./activity').Activity,
 ) {
   const work = new Set(points.filter((p) => p.dirty).map((p) => p.group));
   const clean = points.filter((p) => !p.dirty);
   const rpc = journalClient(apiUrl);
   for (let i = 0; i < clean.length; i += 12) {
     const batch = clean.slice(i, i + 12);
-    if (batch.length === 1 && batch[0]) {
+    const onlineGroupId = activity?.query(batch.map((v) => v.group));
+    if (!onlineGroupId && batch.length === 1 && batch[0]) {
       work.add(batch[0].group);
       continue;
     }
     try {
-      const { lastSeqs } = await rpc.checkJournals(
-        { groupIds: batch.map((p) => id(p.group)) },
+      const { lastSeqs, online } = await rpc.checkJournals(
+        { ...(onlineGroupId ? { onlineGroupId } : {}), groupIds: batch.map((p) => id(p.group)) },
         { headers },
       );
+      activity?.snapshot(online);
       if (lastSeqs.length !== batch.length) throw Error('invalid');
       batch.forEach((p, index) => {
         if (lastSeqs[index] !== p.seq) work.add(p.group);
@@ -275,6 +293,7 @@ export async function exchange(
   apiUrl: string,
   headers: { Authorization: string },
   save: () => Promise<void>,
+  activity?: import('./activity').Activity,
 ) {
   const rpc = journalClient(apiUrl);
   const h = history(chat),
@@ -283,7 +302,7 @@ export async function exchange(
     for (;;) {
       const page = await rpc.readJournal({ groupId, afterSeq: BigInt(h.cursor) }, { headers });
       if (!page.entries.length && page.hasMore) throw Error('invalid');
-      for (const entry of page.entries) await receive(d, chat, entry);
+      for (const entry of page.entries) await receive(d, chat, entry, activity);
       if (page.entries.length) await save();
       if (!page.hasMore) break;
     }
@@ -292,10 +311,13 @@ export async function exchange(
   await catchUp();
   // Снимаем запись с очереди только при чтении того же конверта из журнала.
   // До этого повторы отправляют уже сохранённые байты, не двигая MLS повторно.
-  async function send(frame: string) {
+  async function send(frame: string, requestPush = false) {
     const envelope = fromBinary(EnvelopeSchema, decode(frame));
     try {
-      const { ack } = await rpc.sendMessage({ envelope }, { headers });
+      const { ack } = await rpc.sendMessage(
+        requestPush ? { envelope, requestPush } : { envelope },
+        { headers },
+      );
       if (
         !ack ||
         hex(ack.groupId) !== chat.group ||
@@ -332,14 +354,15 @@ export async function exchange(
     if (batch.length) await save();
   }
   for (const item of [...h.pending]) {
-    if (await send(item.frame)) continue;
+    const alert = !!activity?.push && (!item.action || item.action.kind === 'text');
+    if (await send(item.frame, alert)) continue;
     // Only an explicit epoch rejection plus an authenticated journal transition
     // permits replacing a frame. A timeout must leave its ID and bytes intact.
     if (h.pending[0] !== item) throw Error('invalid');
     const replacement = await sealLine(d, chat, item.text, item.action);
     h.pending[0] = replacement;
     await save();
-    if (!(await send(replacement.frame))) throw Error('retry');
+    if (!(await send(replacement.frame, alert))) throw Error('retry');
   }
   if (h.pending.length) await catchUp();
   // Rotate after a batch, never in the middle of unconfirmed application frames.

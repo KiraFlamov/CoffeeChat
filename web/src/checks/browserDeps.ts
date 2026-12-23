@@ -3,6 +3,7 @@ import { SystemService } from '@coffeechat/proto/coffeechat/v1/system_pb';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import type { Config } from '../config';
+import { registerShell } from '../pwa';
 import { strings } from '../strings';
 import type { CheckDeps } from './runChecks';
 import { browserSocket, connectWs } from './ws';
@@ -47,7 +48,7 @@ export function createBrowserDeps(config: Config): CheckDeps {
         throw new Error(strings.reasons.swUnsupported);
       }
       try {
-        await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+        await registerShell();
       } catch (error) {
         const detail = error instanceof Error ? ` (${error.message})` : '';
         throw new Error(`${strings.reasons.swFailed}${detail}`, { cause: error });

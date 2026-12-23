@@ -113,6 +113,7 @@ export function views(d: Identity) {
       members: r.members.map((m) => m.device),
       people,
       title: w.feed.title,
+      names: w.feed.names ?? {},
       posts: rooms.filter((v) => v.group === r.group).flatMap((v) => work(v).feed.posts),
       drafts: w.queue
         .filter((q) => q.action.kind !== 'receipt')
@@ -149,7 +150,13 @@ export async function seal(d: Identity, r: Room, item: Draft) {
     ),
   );
 }
-export async function receiveRoom(d: Identity, r: Room, security: Security, entry: JournalEntry) {
+export async function receiveRoom(
+  d: Identity,
+  r: Room,
+  security: Security,
+  entry: JournalEntry,
+  activity?: import('./activity').Activity,
+) {
   const w = work(r),
     e = entry.envelope,
     me = hex(self(d).deviceId);
@@ -180,6 +187,15 @@ export async function receiveRoom(d: Identity, r: Room, security: Security, entr
     w.rotated = w.feed.posts.length;
     if (before !== audience(r).join()) {
       boundary(w.feed, String(entry.seq));
+      if (w.feed.names)
+        for (const key of Object.keys(w.feed.names)) {
+          if (
+            !r.members.some(
+              (m) => m.device === key && before.split(',').includes(key + ':' + m.joinId),
+            )
+          )
+            Reflect.deleteProperty(w.feed.names, key);
+        }
       w.queue = w.queue.filter(
         (q) => q.action.kind === 'text' || q.action.kind === 'edit' || q.frame,
       );
@@ -220,6 +236,7 @@ export async function receiveRoom(d: Identity, r: Room, security: Security, entr
       r.state = savedState(result.newState);
     }
     project(w.feed, action, hex(e.messageId), entry.seq, actor, r.owner, audience(r), me);
+    if (action?.kind === 'text') activity?.received(r.group, e.epoch, actor);
   } else throw Error('kind');
   r.cursor = String(entry.seq);
 }
@@ -270,18 +287,22 @@ export async function pollRooms(
   rooms: Room[],
   transport: Transport,
   options: () => { headers: { Authorization: string } },
+  activity?: import('./activity').Activity,
 ) {
   const journal = createClient(JournalService, transport);
   const pages = new Map<string, SnapshotPage>();
   for (let start = 0; start < rooms.length; start += 12) {
     const batch = rooms.slice(start, start + 12);
+    const onlineGroupId = activity?.query(batch.map((v) => v.group));
     const result = await journal.checkJournals(
       {
+        ...(onlineGroupId ? { onlineGroupId } : {}),
         groupIds: batch.map((r) => id(r.group)),
         progress: batch.map((r) => ({ joinId: id(r.joinId), afterSeq: BigInt(r.cursor) })),
       },
       options(),
     );
+    activity?.snapshot(result.online);
     // Older servers only return lastSeqs. A new invitation can supersede an interval.
     if (
       result.hasGroupWelcomes ||
@@ -308,6 +329,7 @@ export async function syncRoom(
   save: () => Promise<void>,
   intent?: Change & { people: string; epoch: string },
   snapshot?: SnapshotPage,
+  activity?: import('./activity').Activity,
 ) {
   const w = work(r),
     groupId = id(r.group),
@@ -343,7 +365,7 @@ export async function syncRoom(
         options(),
       );
       if (!page.entries.length && page.hasMore) throw Error('gap');
-      for (const entry of page.entries) await receiveRoom(d, r, security, entry);
+      for (const entry of page.entries) await receiveRoom(d, r, security, entry, activity);
       if (page.entries.length) await save();
       if (!page.hasMore) return;
     }
@@ -392,7 +414,7 @@ export async function syncRoom(
       hex(delta.ownerDevice) === r.owner &&
       page.entries.every((e) => e.envelope?.kind === EntryKind.APPLICATION)
     ) {
-      for (const entry of page.entries) await receiveRoom(d, r, security, entry);
+      for (const entry of page.entries) await receiveRoom(d, r, security, entry, activity);
       if (page.entries.length) await save();
       return { pendingLeaves: [], pendingRemovals: [] };
     }
@@ -490,8 +512,16 @@ export async function syncRoom(
       }
       if (!q.frame) throw Error('frame');
       const envelope = fromBinary(EnvelopeSchema, decode(q.frame));
+      let response;
       try {
-        await journal.sendMessage({ envelope }, options());
+        response = await journal.sendMessage(
+          {
+            envelope,
+            progress: { joinId, afterSeq: BigInt(r.cursor) },
+            requestPush: !!activity?.push && q.action.kind === 'text',
+          },
+          options(),
+        );
       } catch (e) {
         if (
           !(e instanceof ConnectError) ||
@@ -517,7 +547,25 @@ export async function syncRoom(
         await save();
         continue;
       }
-      await catchUp();
+      const { ack, page } = response;
+      const last = page?.entries.at(-1);
+      if (
+        ack &&
+        page &&
+        !page.hasMore &&
+        last?.envelope &&
+        ack.seq === last.seq &&
+        ack.seq === BigInt(r.cursor) + BigInt(page.entries.length) &&
+        hex(ack.groupId) === r.group &&
+        hex(ack.messageId) === hex(envelope.messageId) &&
+        equals(EnvelopeSchema, last.envelope, envelope) &&
+        page.entries.every((e) => e.envelope?.kind === EntryKind.APPLICATION)
+      ) {
+        for (const entry of page.entries) await receiveRoom(d, r, security, entry, activity);
+        await save();
+      } else {
+        await catchUp();
+      }
       if (w.queue[0] === q) throw Error('unconfirmed');
     }
     if (

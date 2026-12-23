@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coffeechat.v1;
 
+import "coffeechat/v1/activity.proto";
 import "google/protobuf/timestamp.proto";
 
 // Кадр от клиента к серверу. Один двоичный кадр WebSocket = один ClientFrame.
@@ -18,6 +19,7 @@ message ServerFrame {
     Echo echo = 1;
     Authenticated authenticated = 2;
     JournalChanged journal_changed = 3;
+    TypingHint typing_hint = 4;
     Error error = 15;
   }
 }
@@ -25,6 +27,7 @@ message ServerFrame {
 // Первый двоичный кадр на /ws/chat.
 message Authenticate {
   bytes ticket = 1; // Одноразовый билет из IssueWebSocketTicket, 32 байта.
+  bool accepts_typing = 2;
 }
 
 // Подтверждение привязки соединения к HTTP-сессии устройства.

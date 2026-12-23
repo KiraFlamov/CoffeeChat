@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	v1 "git.sourcecraft.dev/drflamov/coffeechat/server/gen/coffeechat/v1"
@@ -32,10 +33,13 @@ var (
 
 // Auth implements the stage 1 device identity and session lifecycle.
 type Auth struct {
-	store       port.AuthStore
-	adminKey    ed25519.PublicKey
-	fingerprint [sha256.Size]byte
-	now         func() time.Time
+	pusher         port.Pusher
+	vapid          []byte
+	online, typing bool
+	store          port.AuthStore
+	adminKey       ed25519.PublicKey
+	fingerprint    [sha256.Size]byte
+	now            func() time.Time
 }
 
 func NewAuth(store port.AuthStore, adminKey ed25519.PublicKey, now func() time.Time) (*Auth, error) {
@@ -55,7 +59,12 @@ func ConfigureAuth(store port.AuthStore, encoded string, now func() time.Time) (
 	if err != nil || len(key) != ed25519.PublicKeySize {
 		return nil, errors.New("COFFEECHAT_ADMIN_PUBLIC_KEY must contain a base64url Ed25519 public key")
 	}
-	return NewAuth(store, key, now)
+	a, err := NewAuth(store, key, now)
+	if err == nil {
+		a.online = os.Getenv("COFFEECHAT_ONLINE") == "1"
+		a.typing = os.Getenv("COFFEECHAT_TYPING") == "1"
+	}
+	return a, err
 }
 
 func authRandom(size int) []byte {

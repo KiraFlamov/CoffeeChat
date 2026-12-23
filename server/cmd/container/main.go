@@ -33,6 +33,7 @@ import (
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/core"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/killswitch"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/store/ydb"
+	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/transport/webpush"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/transport/yc"
 	"git.sourcecraft.dev/drflamov/coffeechat/server/internal/version"
 )
@@ -91,6 +92,13 @@ func run(ctx context.Context) error {
 	auth, err := core.ConfigureAuth(store, os.Getenv("COFFEECHAT_ADMIN_PUBLIC_KEY"), time.Now)
 	if err != nil {
 		return err
+	}
+	if auth != nil && os.Getenv("COFFEECHAT_PUSH") == "1" {
+		sender, key, err := webpush.New(os.Getenv("COFFEECHAT_VAPID_PRIVATE"), os.Getenv("COFFEECHAT_VAPID_CONTACT"))
+		if err != nil {
+			return errors.New("invalid Web Push configuration")
+		}
+		auth.EnablePush(sender, key)
 	}
 	origin := os.Getenv("COFFEECHAT_WEB_ORIGIN")
 	if auth != nil && origin == "" {

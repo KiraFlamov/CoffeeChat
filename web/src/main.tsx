@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { createBrowserDeps } from './checks/browserDeps';
 import { loadConfig } from './config';
+import { linkChatManifest } from './pwa';
 import './index.css';
 import { SignIn } from './SignIn';
 
@@ -26,6 +27,7 @@ if (window.top !== window.self) {
       createRoot(root).render(<Admin config={config} />),
     );
   } else {
+    linkChatManifest();
     createRoot(root).render(
       <StrictMode>
         {new URLSearchParams(location.search).has('status') ? (

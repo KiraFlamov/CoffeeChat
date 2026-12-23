@@ -25,8 +25,9 @@ type sessionRecord struct {
 }
 
 type chatConnection struct {
-	SessionHash []byte
-	TicketHash  []byte
+	AcceptsTyping bool
+	SessionHash   []byte
+	TicketHash    []byte
 }
 
 func (a *Auth) BeginSession(ctx context.Context, req *v1.BeginSessionRequest) (*v1.BeginSessionResponse, error) {
@@ -127,7 +128,7 @@ func (a *Auth) CloseChat(ctx context.Context, connectionID string) error {
 	})
 }
 
-func (a *Auth) AuthenticateChat(ctx context.Context, connectionID string, ticket []byte) (*v1.Authenticated, error) {
+func (a *Auth) AuthenticateChat(ctx context.Context, connectionID string, ticket []byte, acceptsTyping bool) (*v1.Authenticated, error) {
 	if len(ticket) != authSecretSize {
 		return nil, ErrAuthInvalid
 	}
@@ -158,7 +159,7 @@ func (a *Auth) AuthenticateChat(ctx context.Context, connectionID string, ticket
 		if err = tx.Put(ctx, "mls-online", session.Device, id, &session.Expires); err != nil {
 			return nil, err
 		}
-		err = authWrite(ctx, tx, "chat", id, chatConnection{hash, ticketHash}, &session.Expires)
+		err = authWrite(ctx, tx, "chat", id, chatConnection{SessionHash: hash, TicketHash: ticketHash, AcceptsTyping: acceptsTyping}, &session.Expires)
 		return &v1.Authenticated{ExpiresAt: timestamppb.New(session.Expires)}, err
 	})
 }
