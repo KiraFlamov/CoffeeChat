@@ -1,10 +1,11 @@
+import { useMedia } from './useMedia';
 import { Icon } from './Icon';
 import { Install } from './Install';
 import { AppearancePanel } from './AppearancePanel';
 import { appearanceKey, readAppearance } from './appearance';
 import type { CSSProperties } from 'react';
 import { Chats } from './Chats';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   startCryptoWorker,
   type AuthConfig,
@@ -63,13 +64,12 @@ export function SignIn({ config }: { config: AuthConfig }) {
   const retryAt = 'retryAt' in view ? view.retryAt : 0;
   const wait = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const canEnterPin = !busy && !wait;
+  const touch = useMedia('(pointer: coarse) and (max-width: 1024px)');
+  const showPad = step === 'locked' && touch;
   useEffect(() => {
-    if (
-      canEnterPin &&
-      (step === 'pin' || (step === 'locked' && !window.matchMedia?.('(pointer:coarse)').matches))
-    )
+    if (canEnterPin && (step === 'pin' || (step === 'locked' && !showPad)))
       pinInput.current?.focus({ preventScroll: true });
-  }, [step, canEnterPin]);
+  }, [step, canEnterPin, showPad]);
   const number = step === 'invite' ? 1 : step === 'pin' ? 2 : step === 'pending' ? 3 : 0;
   const [title, description] = t[step];
 
@@ -241,10 +241,18 @@ export function SignIn({ config }: { config: AuthConfig }) {
     };
   }, [step]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  function changePin(value: string) {
+    if (!canEnterPin || running.current) return;
+    const digits = value.replace(/\D/g, '').slice(0, 6);
+    setIssue(null);
+    if (step === 'locked' && digits.length === 6) void submit(digits);
+    else setPin(digits);
+  }
+
+  async function submit(code = pin) {
     const w = worker.current;
     if (!w || running.current || busy || wait || step === 'connected') return;
+    if (step === 'locked' && code.length !== 6) return;
     setIssue(null);
     if (step === 'pending' || step === 'offline') {
       setBusy(true);
@@ -272,7 +280,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
         next = await w.api.enroll(invite, pin);
         setInvite('');
       } else if (step === 'locked') {
-        next = await w.api.unlock(pin);
+        next = await w.api.unlock(code);
         if (next.step === 'locked') {
           setNow(Date.now());
           setIssue('pin');
@@ -298,7 +306,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
   const button = {
     invite: t.next,
     pin: t.create,
-    locked: t.enter,
+    locked: '',
     pending: t.refresh,
     expired: t.again,
     offline: t.retry,
@@ -370,7 +378,13 @@ export function SignIn({ config }: { config: AuthConfig }) {
         <aside>
           <Coffee />
         </aside>
-        <form onSubmit={submit} key={step}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+          key={step}
+        >
           {step === 'locked' ? (
             <span className="lockIcon">
               <Icon name="lock" />
@@ -412,9 +426,9 @@ export function SignIn({ config }: { config: AuthConfig }) {
             </label>
           )}
           {(step === 'pin' || step === 'locked') && (
-            <label className={step === 'locked' ? 'pinEntry' : undefined}>
+            <label className={showPad ? 'pinEntry' : undefined}>
               <span>PIN</span>
-              {step === 'locked' && (
+              {showPad && (
                 <span className="dots" aria-hidden="true">
                   {Array.from({ length: 6 }, (_, i) => (
                     <i key={i} data-filled={i < pin.length} />
@@ -428,10 +442,8 @@ export function SignIn({ config }: { config: AuthConfig }) {
                 aria-describedby={issue === 'pin' ? 'auth-error' : undefined}
                 value={pin}
                 autoComplete="off"
-                onChange={(e) => {
-                  setPin(e.target.value.replace(/\D/g, ''));
-                  setIssue(null);
-                }}
+                inputMode={showPad ? 'none' : 'numeric'}
+                onChange={(e) => changePin(e.target.value)}
               />
             </label>
           )}
@@ -452,7 +464,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
               />
             </label>
           )}
-          {step === 'locked' && (
+          {showPad && (
             <div
               role="group"
               className="pinPad"
@@ -476,12 +488,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
                     type="button"
                     aria-label={label}
                     disabled={input.disabled}
-                    onClick={() => {
-                      setIssue(null);
-                      setPin((value) =>
-                        clear ? '' : erase ? value.slice(0, -1) : (value + key).slice(0, 6),
-                      );
-                    }}
+                    onClick={() => changePin(clear ? '' : erase ? pin.slice(0, -1) : pin + key)}
                   >
                     {clear ? '×' : erase ? '⌫' : key}
                   </button>
@@ -539,8 +546,9 @@ export function SignIn({ config }: { config: AuthConfig }) {
                     {lang === 'ru' ? 'EN' : 'RU'}
                   </button>
                 }
-                devicePanel={
+                devicePanel={(visible) => (
                   <details
+                    open={visible}
                     className="myDevice"
                     onToggle={(e) => {
                       if (e.currentTarget.open && !fingerprint)
@@ -576,7 +584,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
                       {t.lock} CoffeeChat
                     </button>
                   </details>
-                }
+                )}
               />
             </>
           )}
@@ -585,6 +593,9 @@ export function SignIn({ config }: { config: AuthConfig }) {
               {t.errors[issue]}
             </p>
           )}
+          {step === 'locked' && (busy || wait > 0) && (
+            <p role="status">{busy ? t.working : t.wait + ' ' + wait + ' ' + t.seconds}</p>
+          )}
           {button && step !== 'connected' && (
             <button
               className={step === 'pending' ? 'textButton' : 'primary'}
@@ -592,7 +603,6 @@ export function SignIn({ config }: { config: AuthConfig }) {
                 busy ||
                 wait > 0 ||
                 (step === 'invite' && !invite.trim()) ||
-                (step === 'locked' && pin.length !== 6) ||
                 (step === 'pin' && (pin.length !== 6 || again.length !== 6))
               }
             >

@@ -5,7 +5,7 @@ export const copy = {
       'Придумайте PIN',
       'Введите 6 цифр. PIN защищает ключи на этом устройстве. Восстановить его пока нельзя.',
     ],
-    locked: ['С возвращением', 'Введите PIN, чтобы открыть CoffeeChat на этом устройстве.'],
+    locked: ['С возвращением', 'Введите 6 цифр PIN. Вход начнётся автоматически.'],
     pending: [
       'Ждём одобрения',
       'Передайте заявку администратору и сверьте отпечаток по доверенному каналу. После одобрения вход произойдёт автоматически.',
@@ -27,7 +27,6 @@ export const copy = {
     next: 'Продолжить',
     create: 'Отправить заявку',
     confirm: 'Повторите PIN',
-    enter: 'Войти',
     back: 'Назад',
     lock: 'Заблокировать',
     status: 'Диагностика',
@@ -63,7 +62,7 @@ export const copy = {
       'Create a PIN',
       'Choose 6 digits to protect your keys on this device. PIN recovery is not available yet.',
     ],
-    locked: ['Welcome back', 'Enter your PIN to open CoffeeChat on this device.'],
+    locked: ['Welcome back', 'Enter your 6-digit PIN to sign in automatically.'],
     pending: [
       'Awaiting approval',
       'Send the request to your administrator and compare the fingerprint over a trusted channel. You’ll sign in automatically after approval.',
@@ -88,7 +87,6 @@ export const copy = {
     next: 'Continue',
     create: 'Submit request',
     confirm: 'Repeat PIN',
-    enter: 'Sign in',
     back: 'Back',
     lock: 'Lock',
     status: 'Diagnostics',

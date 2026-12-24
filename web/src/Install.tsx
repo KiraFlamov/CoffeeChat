@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
-export function Install({ lang }: { lang: 'ru' | 'en' }) {
+export function Install({ lang, registered = false }: { lang: 'ru' | 'en'; registered?: boolean }) {
   const [prompt, setPrompt] = useState<InstallEvent>();
   const [installed, setInstalled] = useState(() =>
     Boolean(
@@ -70,9 +70,13 @@ export function Install({ lang }: { lang: 'ru' | 'en' }) {
         ))}
       </ol>
       <p>
-        {ru
-          ? 'Перед регистрацией откройте CoffeeChat с главного экрана.'
-          : 'Open CoffeeChat from your home screen before registering.'}
+        {registered
+          ? ru
+            ? 'Откройте CoffeeChat с главного экрана. Если приложение запросит приглашение, не удаляйте данные браузера и обратитесь к администратору.'
+            : 'Open CoffeeChat from your home screen. If asked for an invite, keep your browser data and contact your administrator.'
+          : ru
+            ? 'Перед регистрацией откройте CoffeeChat с главного экрана.'
+            : 'Open CoffeeChat from your home screen before registering.'}
       </p>
     </details>
   );

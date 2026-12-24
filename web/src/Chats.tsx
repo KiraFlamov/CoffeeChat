@@ -1,3 +1,4 @@
+import { useMedia } from './useMedia';
 import { Avatar, Icon } from './Icon';
 import { Coffee } from './Coffee';
 import { useRef, type ReactNode } from 'react';
@@ -17,7 +18,7 @@ const labels = {
     missing: 'Проверьте ID и попросите собеседника открыть приложение для обновления ключей.',
     warning: 'Часть приглашений не удалось обработать. Обновите список.',
 
-    empty: 'Чатов пока нет',
+    empty: 'Начните переписку',
     copy: 'Скопировать мой ID',
     copied: 'ID скопирован',
   },
@@ -30,7 +31,7 @@ const labels = {
     missing: 'Check the ID and ask your contact to open the app to refresh their keys.',
     warning: 'Some invitations could not be processed. Refresh to retry.',
 
-    empty: 'No chats yet',
+    empty: 'Start a conversation',
     copy: 'Copy my ID',
     copied: 'ID copied',
   },
@@ -52,7 +53,7 @@ export function Chats({
   appearance: ReactNode;
   language: ReactNode;
   lock: () => void;
-  devicePanel: ReactNode;
+  devicePanel: (visible: boolean) => ReactNode;
   worker: RefObject<CryptoWorker | null>;
   lang: 'ru' | 'en';
   device: string;
@@ -260,7 +261,22 @@ export function Chats({
       {result?.warning && <p role="alert">{t.warning}</p>}
     </>
   );
-  const empty = !filter && !links.length && !busy;
+  const mobile = useMedia('(max-width: 670px)');
+  const empty = !filter && !links.length && !busy && !failed;
+  const emptyState = empty && (
+    <div className="emptyChats">
+      <Coffee />
+      <h2>{t.empty}</h2>
+      <p>
+        {ru
+          ? 'Попросите у собеседника ID устройства, чтобы начать переписку.'
+          : 'Ask your contact for their device ID to start chatting.'}
+      </p>
+      <button type="button" className="primary" onClick={() => open('new')}>
+        {ru ? 'Новый чат' : 'New chat'}
+      </button>
+    </div>
+  );
   return (
     <div className="workspace" data-active={!!active}>
       <nav className="threadNav" aria-label={ru ? 'Чаты' : 'Chats'}>
@@ -287,20 +303,7 @@ export function Chats({
             <span role="status">{lang === 'ru' ? 'Ничего не найдено' : 'No matches'}</span>
           )}
 
-          {empty && (
-            <div className="emptyChats">
-              <Coffee />
-              <h2>{t.empty}</h2>
-              <p>
-                {ru
-                  ? 'Попросите у собеседника ID устройства, чтобы начать переписку.'
-                  : 'Ask your contact for their device ID to start chatting.'}
-              </p>
-              <button type="button" className="primary" onClick={() => open('new')}>
-                {ru ? 'Новый чат' : 'New chat'}
-              </button>
-            </div>
-          )}
+          {mobile && emptyState}
           {rooms.upgrade}
           {rooms.pending && (
             <button type="button" className="textButton" onClick={() => open('new')}>
@@ -359,8 +362,14 @@ export function Chats({
       </nav>
       {active ?? (
         <div className="welcome">
-          <Coffee />
-          <h2>{ru ? 'Выберите чат' : 'Select a chat'}</h2>
+          {empty ? (
+            !mobile && emptyState
+          ) : (
+            <>
+              <Coffee />
+              <h2>{ru ? 'Выберите чат' : 'Select a chat'}</h2>
+            </>
+          )}
         </div>
       )}
       <dialog
@@ -405,7 +414,7 @@ export function Chats({
         <div hidden={page !== 'privacy'}>{rooms.privacy}</div>
         <div hidden={page !== 'profile'}>{rooms.profile}</div>
         <div hidden={page !== 'device'}>
-          {devicePanel}
+          {devicePanel(page === 'device')}
           <a href="?status">{ru ? 'Диагностика' : 'Diagnostics'} ↗</a>
         </div>
         <div hidden={page !== 'new'} className="chats">

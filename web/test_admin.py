@@ -77,12 +77,12 @@ def run(browser):
     assert post(dict(login,Signature='AAAA')).status==403
     assert post(dict(login,Nonce=login['Nonce']+'A')).status==403
     assert post(dict(login,Action='invite',Target='24')).status==403
-    def enroll():
+    def enroll(touch=False):
         page.get_by_role('navigation').get_by_text('Приглашения').click()
         click('Создать приглашение')
         invite=page.locator('textarea').input_value()
         check(page)
-        user=browser.new_page()
+        user=browser.new_page(has_touch=touch, viewport={'width':390 if touch else 1280,'height':820})
         user.set_default_timeout(16000)
         user.on('pageerror', lambda e: errors.append(str(e)))
         user.goto(origin)
@@ -106,10 +106,24 @@ def run(browser):
         if user.get_by_text('Проверить сейчас').is_visible(): user.get_by_text('Проверить сейчас').click()
         user.get_by_role('navigation',name='Чаты').wait_for()
         user.get_by_test_id('ready').wait_for(state='attached')
+        user.reload()
+        pin=user.get_by_label('PIN', exact=True)
+        pin.wait_for()
+        assert not user.get_by_role('button', name='Войти', exact=True).count()
+        if touch:
+            for digit in '269458':
+                user.locator('.pinPad').get_by_role('button', name=digit, exact=True).click()
+        else:
+            assert not user.locator('.pinPad').count()
+            pin.press_sequentially('26945')
+            assert pin.input_value()=='26945'
+            user.keyboard.press('8')
+        user.get_by_test_id('ready').wait_for(state='attached')
+        print('Automatic PIN unlock OK', 'touch' if touch else 'keyboard')
         return user
     user=enroll()
     page.bring_to_front()
-    peer=enroll()
+    peer=enroll(touch=True)
     peer_id=peer.get_by_test_id('device').inner_text()
     user.bring_to_front()
     user.locator('.add').click()
@@ -123,6 +137,29 @@ def run(browser):
     peer.get_by_test_id('open-chat').click()
     peer.get_by_role('log').get_by_text('Проверка делегирования').wait_for()
     print('MLS between two delegated devices OK')
+    peer.locator('.back').click()
+    for client in [peer, user]:
+        client.bring_to_front()
+        toggle=client.locator('.toggleNav')
+        if toggle.is_visible() and toggle.get_attribute('aria-expanded')=='false':
+            toggle.click()
+        client.get_by_text('Включить группы',exact=False).click()
+        client.get_by_text('Обновить это устройство').click()
+        client.get_by_test_id('groups-enabled').wait_for(state='attached')
+    user.locator('.add').click()
+    user.locator('.groupBuilder summary').click()
+    user.locator('.groupBuilder input[type=checkbox]').check()
+    title='Встреча за кофе'
+    user.get_by_label('Название группы (необязательно)').fill(title)
+    user.get_by_text('Проверить состав', exact=True).click()
+    user.locator('.groupReview').get_by_text(peer_id, exact=True).wait_for()
+    user.get_by_role('button', name='Создать группу', exact=True).click()
+    user.locator('.chatHeading').get_by_text(title, exact=True).wait_for()
+    peer.bring_to_front()
+    peer.get_by_label('Обновить',exact=True).click()
+    peer.get_by_test_id('open-group').filter(has_text=title).click()
+    peer.locator('.chatHeading').get_by_text(title, exact=True).wait_for()
+    print('Reviewed group name received on second device OK')
     print('Passkey grant, login, replay refusal, invite, delegated approval and verified chat session OK')
     page.bring_to_front()
     click('Обновить')

@@ -16,6 +16,8 @@ const props = {
   pending: undefined,
   contacts: [{ peer, name: 'Лис' }],
   edit: vi.fn(),
+  title: '',
+  rename: vi.fn(),
   create: vi.fn(),
 };
 it.each([
@@ -31,15 +33,20 @@ it.each([
 });
 it('сверяет нормализованный состав и уважает отмену', () => {
   const create = vi.fn();
-  const dialog = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-  const ui = render(<GroupBuilder {...props} create={create} ids={peer.toUpperCase()} />);
-  const button = ui.getByText('Создать');
-  fireEvent.click(button);
+  const ui = render(
+    <GroupBuilder {...props} create={create} title=" Кофейня " ids={peer.toUpperCase()} />,
+  );
+  fireEvent.click(ui.getByText('Создать группу'));
+  fireEvent.click(ui.getByText('Проверить состав'));
+  expect(ui.getByText('Кофейня')).toBeDefined();
+  expect(ui.getByText(peer)).toBeDefined();
+  expect(ui.getByText(device)).toBeDefined();
+  expect(ui.getByText('Лис')).toBeDefined();
+  fireEvent.click(ui.getByText('Изменить состав'));
   expect(create).not.toHaveBeenCalled();
-  expect(dialog.mock.calls[0]?.[0]).toContain(peer);
-  expect(dialog.mock.calls[0]?.[0]).toContain(device);
-  fireEvent.click(button);
-  expect(create).toHaveBeenCalledExactlyOnceWith([peer]);
+  fireEvent.click(ui.getByText('Проверить состав'));
+  fireEvent.click(ui.getByRole('button', { name: 'Создать группу' }));
+  expect(create).toHaveBeenCalledExactlyOnceWith([peer], 'Кофейня');
 });
 it('разрешает выбрать участника без сети, создание недоступно', () => {
   const edit = vi.fn();
@@ -48,4 +55,10 @@ it('разрешает выбрать участника без сети, соз
   expect(edit).toHaveBeenCalledWith(peer);
   expect(ui.container.querySelector('button')?.disabled).toBe(true);
   expect(ui.getByText('Reconnect to create a group.')).toBeDefined();
+});
+
+it('проверяет длину названия в байтах', () => {
+  const ui = render(<GroupBuilder {...props} ids={peer} title={'я'.repeat(65)} />);
+  expect(ui.getByText('Проверить состав').hasAttribute('disabled')).toBe(true);
+  expect(ui.getByText(/128 байт/)).toBeDefined();
 });

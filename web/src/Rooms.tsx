@@ -1,3 +1,4 @@
+import { Install } from './Install';
 import { Avatar, Icon } from './Icon';
 import { GroupBuilder } from './GroupBuilder';
 import { Receipts, MessageTime } from './MessageMeta';
@@ -74,6 +75,9 @@ export function useRooms({
     [error, fail] = useState(false);
   const [selected, open] = useState(''),
     [ids, edit] = useState('');
+  const [groupName, setGroupName] = useState('');
+  const [creationFailed, setCreationFailed] = useState(false);
+  const [unnamed, setUnnamed] = useState('');
   const t = (ru: string, en: string) => (lang === 'ru' ? ru : en);
   const requested = useRef(true);
   useEffect(() => {
@@ -138,7 +142,7 @@ export function useRooms({
       clearTimeout(timer);
     };
   }, [offline, worker]);
-  async function run(fn: (api: Api) => Promise<unknown>) {
+  async function run(fn: (api: Api) => Promise<unknown>, onError = () => fail(true)) {
     const api = worker.current?.api;
     if (!api || busy) return false;
     wait(true);
@@ -147,7 +151,7 @@ export function useRooms({
       await fn(api);
       return true;
     } catch {
-      fail(true);
+      onError();
       return false;
     } finally {
       requested.current = true;
@@ -164,6 +168,15 @@ export function useRooms({
   }
 
   const room = data?.rooms.find((r) => r.group === selected);
+  const titleNotice =
+    room && room.group === unnamed && !room.title ? (
+      <p role="alert">
+        {t(
+          'Группа создана. Не удалось сохранить название. Откройте сведения о группе и задайте его ещё раз.',
+          'Group created. Could not save the name. Set it again in group details.',
+        )}
+      </p>
+    ) : null;
   const notice =
     error || data?.failures.length ? (
       <p role="alert">
@@ -281,6 +294,7 @@ export function useRooms({
           {t('Отправлять отметки о прочтении', 'Send read receipts')}
         </label>
       )}
+      <Install lang={lang} registered />
       {settings && (
         <PushSettings
           worker={worker}
@@ -334,15 +348,42 @@ export function useRooms({
   const builder = data?.enabled && (
     <section className="rooms">
       <GroupBuilder
-        {...{ lang, device, contacts, ids, edit, busy, offline }}
+        {...{ lang, device, contacts, ids, busy, offline, creationFailed }}
+        edit={(value) => {
+          setCreationFailed(false);
+          edit(value);
+        }}
         pending={data.pending}
-        create={(peers) =>
-          void run(async (api) => {
-            const group = await api.createGroup(peers);
-            open(group);
-            created?.();
-            edit('');
-          })
+        title={groupName}
+        rename={setGroupName}
+        create={(peers, title) =>
+          void run(
+            async (api) => {
+              setCreationFailed(false);
+              const group = await api.createGroup(peers);
+              open(group);
+              created?.();
+              edit('');
+              setGroupName('');
+              if (!title) return;
+              // Название отправляется отдельным событием только проверенному составу.
+              try {
+                const snapshot = await api.rooms(false);
+                const current = snapshot.rooms.find((r) => r.group === group);
+                const expected = new Set([device, ...peers]);
+                if (
+                  !current ||
+                  current.members.length !== expected.size ||
+                  !current.members.every((id) => expected.delete(id))
+                )
+                  throw Error('changed');
+                await api.event(group, { kind: 'title', title }, current.people);
+              } catch {
+                setUnnamed(group);
+              }
+            },
+            () => setCreationFailed(true),
+          )
         }
       />
     </section>
@@ -370,7 +411,8 @@ export function useRooms({
     return (
       <Timeline
         key={active.group}
-        {...{ worker, device, lang, offline, reload, run, busy, notice }}
+        {...{ worker, device, lang, offline, reload, run, busy }}
+        notice={pair ? notice : (titleNotice ?? notice)}
         covered={covered}
         settingsButton={settingsButton}
         activity={activity}

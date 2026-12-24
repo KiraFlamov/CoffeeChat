@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, within, waitFor } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import type { CryptoWorker } from '@coffeechat/crypto';
 import { Chats } from './Chats';
@@ -8,9 +8,17 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-function setup(visible = vi.fn().mockResolvedValue(undefined)) {
+function setup(
+  visible = vi.fn().mockResolvedValue(undefined),
+  createGroup = vi.fn(),
+  event = vi.fn(),
+  member = 'peer',
+  title = 'Friends',
+) {
   const api = {
     visible,
+    createGroup,
+    event,
     journalStatus: async () => ({ revision: 1, connection: 1, online: true }),
     syncChats: async () => ({ chats: [], available: true }),
     messages: async () => [
@@ -22,9 +30,10 @@ function setup(visible = vi.fn().mockResolvedValue(undefined)) {
       rooms: [
         {
           group: 'coffee',
-          title: 'Friends',
+          title,
           owner: 'peer',
-          members: ['peer', 'my-device'],
+          members: [member, 'my-device'],
+          people: 'snapshot',
           blocked: [],
           drafts: [],
           names: {},
@@ -52,7 +61,7 @@ function setup(visible = vi.fn().mockResolvedValue(undefined)) {
       toggle={vi.fn()}
       appearance={<span>Palette</span>}
       language={null}
-      devicePanel={null}
+      devicePanel={(visible) => (visible ? <span>Device details</span> : null)}
       lock={vi.fn()}
     />,
   );
@@ -81,6 +90,8 @@ it('filters groups and direct chats together, keeping an open draft across setti
   fireEvent.click(within(chat).getByLabelText('Settings'));
   const drawer = within(ui.getByRole('dialog'));
   expect(drawer.getByText('Palette')).toBeDefined();
+  fireEvent.click(drawer.getByText('Device'));
+  expect(drawer.getByText('Device details')).toBeDefined();
   fireEvent.click(drawer.getByLabelText('Close'));
   expect(ui.getByDisplayValue('later')).toBeDefined();
   fireEvent.click(within(chat).getByLabelText('← All chats'));
@@ -96,7 +107,9 @@ it('reopens creation with a collapsed group form and preserves the selected IDs'
   open();
   const section = ui.container.querySelector('.groupBuilder') as HTMLDetailsElement;
   section.open = true;
-  fireEvent.change(within(section).getByRole('textbox'), { target: { value: 'a'.repeat(32) } });
+  fireEvent.change(within(section).getByLabelText(/device IDs/), {
+    target: { value: 'a'.repeat(32) },
+  });
   fireEvent.click(ui.getByLabelText('Close'));
   open();
   expect(ui.container.querySelector('.groupBuilder[open]')).toBeNull();
@@ -132,4 +145,55 @@ it('suspends read tracking behind the settings dialog and rechecks on close', as
   fireEvent.click(ui.getByLabelText('Close'));
   callbacks[1]?.();
   expect(visible).toHaveBeenCalledExactlyOnceWith('coffee', ['incoming']);
+});
+
+const peer = 'b'.repeat(32);
+async function reviewGroup(ui: ReturnType<typeof setup>, title = 'Coffee') {
+  await ui.findByTestId('open-group');
+  fireEvent.click(ui.getByLabelText('New chat'));
+  const form = within(ui.getByRole('dialog'));
+  fireEvent.click(form.getByText('Create group'));
+  fireEvent.change(form.getByLabelText(/Group name/), { target: { value: title } });
+  fireEvent.change(form.getByLabelText(/device IDs/), { target: { value: peer } });
+  fireEvent.click(form.getByText('Review members'));
+  return form;
+}
+
+it.each(['match', 'changed', 'rejected'])(
+  'checks the reviewed members before queuing a group name (%s)',
+  async (scenario) => {
+    const event = vi.fn();
+    if (scenario === 'rejected') event.mockRejectedValueOnce(Error('storage'));
+    const create = vi.fn().mockResolvedValue('coffee');
+    const ui = setup(undefined, create, event, scenario === 'changed' ? 'other' : peer, '');
+    const form = await reviewGroup(ui);
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(form.getByRole('button', { name: 'Create group' }));
+    await waitFor(() => expect(ui.queryByRole('dialog')).toBeNull());
+    expect(create).toHaveBeenCalledExactlyOnceWith([peer]);
+    if (scenario !== 'changed')
+      expect(event).toHaveBeenCalledExactlyOnceWith(
+        'coffee',
+        { kind: 'title', title: 'Coffee' },
+        'snapshot',
+      );
+    else expect(event).not.toHaveBeenCalled();
+    if (scenario !== 'match') expect(await ui.findByText(/Group created/)).toBeDefined();
+    else expect(ui.queryByRole('alert')).toBeNull();
+  },
+);
+
+it('keeps the review on creation failure and retries without a title', async () => {
+  const create = vi.fn().mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce('coffee');
+  const event = vi.fn();
+  const ui = setup(undefined, create, event, peer, '');
+  const form = await reviewGroup(ui, '  ');
+  const submit = form.getByRole('button', { name: 'Create group' });
+  fireEvent.click(submit);
+  expect(await form.findByRole('alert')).toBe(document.activeElement);
+  expect(form.getByText(peer)).toBeDefined();
+  fireEvent.click(submit);
+  await waitFor(() => expect(ui.queryByRole('dialog')).toBeNull());
+  expect(create.mock.calls).toEqual([[[peer]], [[peer]]]);
+  expect(event).not.toHaveBeenCalled();
 });

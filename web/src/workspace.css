@@ -624,7 +624,10 @@
   padding: 0;
   margin: 0;
 }
+.entry .drawer .groupBuilder input:not([type='checkbox']),
 .entry .drawer .newDirect input {
+  letter-spacing: normal;
+  font-family: inherit;
   font-size: 16px;
 }
 .entry .drawer .textButton,
@@ -1009,4 +1012,39 @@
   .entry .drawer :is(.settings, .appearance) input[type='checkbox'] {
     appearance: auto;
   }
+}
+
+.entry .workspace .emptyChats {
+  max-width: 390px;
+  margin-inline: auto;
+}
+.entry .workspace .emptyChats p {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+.entry .welcome .emptyChats h2 {
+  font-size: 26px;
+}
+.entry .groupReview strong {
+  overflow-wrap: anywhere;
+}
+.entry .groupReview h3 {
+  margin: 14px 0;
+  font-weight: 650;
+}
+.entry .groupReview .privacy {
+  border-bottom: 1px solid var(--line);
+}
+.entry .groupReview .textButton {
+  width: 100%;
+  min-height: 44px;
+}
+.entry[data-chat='false'] form > .textButton {
+  min-height: 44px;
+  padding: 10px;
+  margin-top: 6px;
+}
+.entry[data-chat='false'] form:has(.lockIcon) input {
+  text-align: center;
+  font-size: 22px;
 }
