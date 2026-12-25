@@ -18,6 +18,7 @@ export type Action =
       text: string;
       composedAt?: number | undefined;
       displayName?: string | undefined;
+      avatarId?: number | undefined;
       reply?: string | undefined;
     }
   | { kind: 'edit'; target: string; text: string }
@@ -42,6 +43,7 @@ export interface Post {
   read: string[];
 }
 export interface Feed {
+  avatars?: Record<string, { seq: string; id: number }>;
   names?: Record<string, { seq: string; name: string }>;
   hiddenThrough?: string;
   cancelled?: string[];
@@ -75,6 +77,7 @@ export function serialize(a: Action) {
               text: a.text,
               composedUnixMs: a.composedAt === undefined ? undefined : BigInt(a.composedAt),
               displayName: a.displayName === undefined ? undefined : displayName(a.displayName),
+              avatarId: a.avatarId,
               replyTo: a.reply ? id(a.reply) : new Uint8Array(),
             },
           })
@@ -120,6 +123,7 @@ export function parse(bytes: Uint8Array): Action | undefined {
               : undefined,
           displayName:
             b.value.displayName === undefined ? undefined : displayName(b.value.displayName),
+          avatarId: b.value.avatarId,
           reply: b.value.replyTo.length ? hex(b.value.replyTo) : undefined,
         };
       case 'edit':
@@ -231,6 +235,10 @@ export function project(
   const base = { key, seq: String(seq), author, audience, reactions: {}, delivered: [], read: [] };
   if (a.kind === 'text') {
     const name = a.displayName === undefined ? undefined : displayName(a.displayName);
+    const avatar = feed.avatars?.[author];
+    if (a.avatarId !== undefined && (!avatar || BigInt(avatar.seq) < seq)) {
+      (feed.avatars ??= {})[author] = { seq: String(seq), id: a.avatarId };
+    }
     const previous = feed.names?.[author];
     if (name !== undefined && (!previous || BigInt(previous.seq) < seq)) {
       (feed.names ??= {})[author] = { seq: String(seq), name };

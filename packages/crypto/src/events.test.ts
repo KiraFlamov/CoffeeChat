@@ -133,6 +133,16 @@ it('не раскрывает пропуски чтения, не отвечае
   expect(feed.posts[0]?.read).toEqual([]);
 });
 
+it('хранит аватар по порядку журнала независимо от имени и версии клиента', () => {
+  const { feed, add } = model();
+  add({ kind: 'text', text: 'hello', avatarId: 5 }, 4);
+  add({ kind: 'text', text: 'old', avatarId: 2 }, 3);
+  add({ kind: 'text', text: 'legacy', displayName: 'Coffee' }, 5);
+  expect(feed.avatars?.[a]?.id).toBe(5);
+  add({ kind: 'text', text: 'reset', avatarId: 0 }, 6);
+  expect(feed.avatars?.[a]?.id).toBe(0);
+  expect(feed.names?.[a]?.name).toBe('Coffee');
+});
 it('имя меняется только с более новым текстом, неизвестное поле и сброс различаются', () => {
   const { feed, add } = model();
   add({ kind: 'text', text: 'one', displayName: '  Cafe\u0301  ' }, 4);
@@ -158,6 +168,7 @@ it('сохраняет ответ на 4096 байт с именем на 128 б
     text: 'Я'.repeat(2048),
     reply: key,
     displayName: '🌱'.repeat(32),
+    avatarId: 8,
     composedAt: 1700000000000,
   };
   expect(parse(serialize(reply))).toEqual(reply);

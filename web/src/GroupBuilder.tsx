@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 type Props = {
   lang: 'ru' | 'en';
   device: string;
-  contacts: { peer: string; name: string | undefined }[];
+  ownFace?: number;
+  contacts: { peer: string; face?: number | undefined; name: string | undefined }[];
   pending: string[] | undefined;
   ids: string;
   edit: (ids: string) => void;
@@ -19,6 +20,7 @@ type Props = {
 export function GroupBuilder({
   lang,
   device,
+  ownFace,
   contacts,
   pending,
   ids,
@@ -94,7 +96,10 @@ export function GroupBuilder({
           )}
           {[device, ...peers].map((id) => (
             <div key={id} className="privacy">
-              <Avatar id={id} />
+              <Avatar
+                id={id}
+                face={id === device ? ownFace : contacts.find((c) => c.peer === id)?.face}
+              />
               <span>
                 <bdi>
                   {id === device
@@ -179,7 +184,10 @@ export function GroupBuilder({
                       )
                     }
                   />
-                  <Avatar id={id} />
+                  <Avatar
+                    id={id}
+                    face={id === device ? ownFace : contacts.find((c) => c.peer === id)?.face}
+                  />
                   <span>
                     {name && <bdi>{name}</bdi>}
                     <code>{id}</code>

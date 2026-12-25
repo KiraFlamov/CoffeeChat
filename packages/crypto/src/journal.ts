@@ -71,7 +71,9 @@ export async function pairAction(d: Identity, chat: Chat, a: Action) {
     me = hex(self(d).deviceId);
   if (!h.v2 || a.kind === 'title') throw Error('version');
   authorize(pairFeed(d, chat), a, me, '', [me + ':', chat.peer + ':']);
-  h.pending.push(await sealLine(d, chat, a.kind === 'text' ? a.text : '', a));
+  const item = await sealLine(d, chat, a.kind === 'text' ? a.text : '', a);
+  h.pending.push(item);
+  return item.key;
 }
 export function preview(chat: Chat) {
   const h = history(chat);
@@ -80,6 +82,7 @@ export function preview(chat: Chat) {
     peer: chat.peer,
     events: h.v2,
     epoch: h.v2 ? String(restore(chat).groupContext.epoch) : '',
+    avatars: h.feed?.avatars ?? {},
     names: h.feed?.names ?? {},
     receiptsPending: !!h.feed?.since && !!h.v2,
     posts: h.feed?.posts,
@@ -121,6 +124,7 @@ export async function enqueue(d: Identity, chat: Chat, text: string) {
       text,
       composedAt: Date.now(),
       displayName: d.displayName,
+      avatarId: d.avatarId,
     });
   history(chat).pending.push(await sealLine(d, chat, text));
 }

@@ -371,9 +371,6 @@ export function SignIn({ config }: { config: AuthConfig }) {
             : 'Could not save your language preference.'}
         </p>
       )}
-      {step !== 'connected' && (
-        <AppearancePanel lang={lang} value={look} set={changeLook} failed={lookUnsaved} />
-      )}
       <section className="panel">
         <aside>
           <Coffee />
@@ -648,7 +645,6 @@ export function SignIn({ config }: { config: AuthConfig }) {
           </svg>
           {t.privacy}
         </span>
-        <a href="?status">{t.status} ↗</a>
       </footer>
     </main>
   );

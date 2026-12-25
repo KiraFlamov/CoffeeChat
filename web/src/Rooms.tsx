@@ -1,7 +1,8 @@
+import { faces } from './Portrait';
 import { Install } from './Install';
 import { Avatar, Icon } from './Icon';
 import { GroupBuilder } from './GroupBuilder';
-import { Receipts, MessageTime } from './MessageMeta';
+import { Receipts, MessageTime, revealDetails } from './MessageMeta';
 import { PushSettings } from './PushSettings';
 import { journalFallbackMs, fullRoomRefreshMs } from './syncTiming';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -48,11 +49,14 @@ export function useRooms({
   settingsButton?: React.ReactNode;
   created?: () => void;
   filter?: string;
-  contacts?: { peer: string; name: string | undefined }[];
+  contacts?: { peer: string; face?: number | undefined; name: string | undefined }[];
 }) {
   const [activity, show] = useState<Activity>();
   const [settings, update] = useState<Privacy>();
   const [name, rename] = useState('');
+  const [profileReady, ready] = useState(false);
+  const [avatar, selectAvatar] = useState(0);
+  const [savedAvatar, saveAvatar] = useState(0);
   const [saved, confirmName] = useState(false);
   const [profileError, invalid] = useState(false);
   const [drafts] = useState(() => new Map<string, Draft>());
@@ -63,7 +67,12 @@ export function useRooms({
       void api
         .profile()
         .then((n) => {
-          if (!stopped) rename(n);
+          if (!stopped) {
+            rename(n.name);
+            selectAvatar(n.avatarId);
+            saveAvatar(n.avatarId);
+            ready(true);
+          }
         })
         .catch(() => invalid(true));
     return () => {
@@ -195,15 +204,40 @@ export function useRooms({
   const profile = (
     <section className="settings rooms">
       <div className="profilePreview">
-        <Avatar id={device} />
+        <Avatar id={device} face={avatar} />
         <bdi>{name.trim() || short(device)}</bdi>
       </div>
+      <fieldset className="faceChoices">
+        <legend>{t('Аватар', 'Avatar')}</legend>
+        {faces.map((pair, index) => {
+          const label = pair[lang === 'ru' ? 0 : 1];
+          return (
+            <button
+              type="button"
+              className="textButton"
+              aria-label={label}
+              title={label}
+              key={index}
+              aria-pressed={avatar === index}
+              disabled={busy || !profileReady}
+              onClick={() => {
+                selectAvatar(index);
+                confirmName(false);
+                invalid(false);
+              }}
+            >
+              <Avatar id={device} face={index} />
+            </button>
+          );
+        })}
+      </fieldset>
+      <span className="idLabel">id</span>
       <code>{device}</code>
       <label>
         {t('Отображаемое имя', 'Display name')}
         <input
           value={name}
-          disabled={busy}
+          disabled={busy || !profileReady}
           aria-invalid={profileError}
           autoComplete="off"
           maxLength={64}
@@ -219,17 +253,19 @@ export function useRooms({
       </label>
       <p>
         {t(
-          'Имя не подтверждает личность. До 32 символов. В каждом чате новое имя станет видно с вашим следующим сообщением после включения групп. Оставьте поле пустым для сброса.',
-          'Names do not verify identity. Up to 32 characters. After the groups upgrade, each chat receives your name with your next message. Leave blank to reset.',
+          'Имя и аватар появятся с вашим следующим сообщением в каждом обновлённом чате. Они не подтверждают личность. Имя до 32 символов, для сброса оставьте поле пустым.',
+          'Your name and avatar appear with your next message in each upgraded chat. They do not verify identity. Up to 32 characters for names. Leave blank to reset.',
         )}
       </p>
       <button
         type="button"
-        disabled={busy}
+        disabled={busy || !profileReady}
         onClick={() =>
           void run(async (api) => {
             try {
-              rename(await api.profile(name));
+              const result = await api.profile(name, avatar);
+              rename(result.name);
+              saveAvatar(result.avatarId);
               invalid(false);
               confirmName(true);
             } catch {
@@ -238,15 +274,20 @@ export function useRooms({
           })
         }
       >
-        {t('Сохранить имя', 'Save name')}
+        {t('Сохранить профиль', 'Save profile')}
       </button>
-      {saved && <span role="status">{t('Имя сохранено', 'Name saved')}</span>}
+      {saved && <span role="status">{t('Профиль сохранён', 'Profile saved')}</span>}
       {profileError && (
         <p role="alert">
-          {t(
-            'Не удалось сохранить имя. Проверьте длину и символы.',
-            'Could not save your name. Check length and characters.',
-          )}
+          {!profileReady
+            ? t(
+                'Не удалось загрузить профиль. Откройте приложение заново.',
+                'Could not load profile. Reopen the app.',
+              )
+            : t(
+                'Не удалось сохранить профиль. Проверьте имя и повторите.',
+                'Could not save profile. Check the name and retry.',
+              )}
         </p>
       )}
     </section>
@@ -353,6 +394,7 @@ export function useRooms({
           setCreationFailed(false);
           edit(value);
         }}
+        ownFace={savedAvatar}
         pending={data.pending}
         title={groupName}
         rename={setGroupName}
@@ -388,7 +430,7 @@ export function useRooms({
       />
     </section>
   );
-  const conversation = (pair?: Thread, back?: () => void) => {
+  const conversation = (pair?: Thread, back?: () => void, pairRevision = -1) => {
     const active = pair?.events
       ? {
           group: pair.group,
@@ -396,6 +438,7 @@ export function useRooms({
           owner: '',
           people: '',
           title: pair.names?.[pair.peer]?.name || short(pair.peer),
+          avatars: pair.avatars ?? {},
           names: pair.names ?? {},
           posts: pair.posts ?? [],
           drafts: pair.drafts,
@@ -419,6 +462,8 @@ export function useRooms({
         drafts={drafts}
         typing={!!settings?.typing && !!settings.typingAvailable && !settings.pending}
         reads={!!data?.reads}
+        revision={pair ? pairRevision : (data?.revision ?? -1)}
+        ownFace={savedAvatar}
         room={active}
         back={back ?? (() => open(''))}
       />
@@ -426,6 +471,7 @@ export function useRooms({
   };
   return {
     profile,
+    savedAvatar,
     privacy,
     upgrade,
     builder,
@@ -455,6 +501,8 @@ function Timeline({
   lang,
   offline,
   reload,
+  ownFace,
+  revision,
   room: r,
   activity,
   drafts,
@@ -467,6 +515,8 @@ function Timeline({
 }: Props & {
   covered: boolean;
   settingsButton: React.ReactNode;
+  ownFace: number;
+  revision: number;
   room: Room;
   activity: Activity | undefined;
   drafts: Map<string, Draft>;
@@ -491,7 +541,63 @@ function Timeline({
   const owner = r.owner === device,
     group = r.group,
     locked = !!r.ended || !!r.leaving || !!r.blocked.length;
-  const post = (action: Event) => run((api) => api.event(group, action, r.people));
+  // Keep the preview until a snapshot includes the local write, even on a slow poll.
+  type Preview = { action: Event; key: string; revision?: number };
+  const [previews, preview] = useState<Preview[]>([]);
+  const pending = previews.filter(
+    (item) =>
+      item.revision === undefined ||
+      (item.revision > revision &&
+        !r.drafts.some((q) => q.key === item.key) &&
+        !r.posts.some((p) => p.key === item.key)),
+  );
+  const post = (action: Event) =>
+    run(async (api) => {
+      const item = { action, key: 'saving' };
+      preview([...pending, item]);
+      try {
+        const result = await api.event(group, action, r.people);
+        preview([...pending, { action, ...result }]);
+      } catch (error) {
+        preview(pending);
+        throw error;
+      }
+    });
+  const queued = [
+    ...r.drafts.map((q) => ({ ...q, saving: false })),
+    ...pending.map((q) => ({ ...q, changed: false, saving: q.revision === undefined })),
+  ];
+  const savingText = pending.some((q) => q.revision === undefined && 'text' in q.action);
+  const inline = new Map<string, (typeof queued)[number]>();
+  const outbox = queued.filter((q) => {
+    const a = q.action;
+    if (
+      q.changed ||
+      !('target' in a) ||
+      !r.posts.some((p) => p.key === a.target && !p.deleted && !p.missing)
+    )
+      return true;
+    inline.set(a.target, q);
+    return false;
+  });
+  function progress(q: (typeof queued)[number]) {
+    const a = q.action;
+    return (
+      <small role="status" className="progressLabel" data-testid={q.saving ? 'sending' : 'queued'}>
+        {a.kind === 'reaction'
+          ? (a.emoji || t('Снятие реакции', 'Removing reaction')) + ' '
+          : a.kind === 'delete'
+            ? t('Удаление · ', 'Deleting · ')
+            : a.kind === 'edit'
+              ? t('Правка · ', 'Edit · ')
+              : a.kind === 'title'
+                ? t('Название · ', 'Name · ')
+                : ''}
+        {q.saving ? t('Отправляется…', 'Sending…') : t('В очереди', 'Queued')}
+      </small>
+    );
+  }
+  const faceOf = (id: string) => (id === device ? ownFace : r.avatars?.[id]?.id);
   const author = (s: string) => {
     if (s === device) return t('Вы', 'You');
     const name = r.names?.[s]?.name;
@@ -558,7 +664,7 @@ function Timeline({
   const peer = (id: string) => id !== device && r.members.includes(id);
   const writers = visible?.typing.filter(peer) ?? [];
   const connected = visible?.online.filter(peer) ?? [];
-  const signature = r.posts.map((p) => p.key).join() + '|' + r.drafts.map((q) => q.key).join();
+  const signature = r.posts.map((p) => p.key).join() + '|' + outbox.map((q) => q.key).join();
   useEffect(() => {
     const el = log.current;
     if (el) el.scrollTop = firstRender.current && draft ? draft.scroll : el.scrollHeight;
@@ -684,7 +790,11 @@ function Timeline({
         >
           <Icon name="back" />
         </button>
-        <Avatar group={!!r.owner} id={r.owner ? group : (r.members.find(peer) ?? group)} />
+        <Avatar
+          face={faceOf(r.members.find(peer) ?? group)}
+          group={!!r.owner}
+          id={r.owner ? group : (r.members.find(peer) ?? group)}
+        />
         <div className="headingText">
           <h2 id="roomTitle">
             {r.owner && (r.ended || r.leaving) ? (
@@ -778,7 +888,7 @@ function Timeline({
             <code>{group}</code>
             {r.members.map((m) => (
               <div key={m} className="person">
-                <Avatar id={m} />
+                <Avatar id={m} face={faceOf(m)} />
                 {author(m)} · {m === r.owner ? t('Владелец', 'Owner') : t('Участник', 'Member')}
                 <code>{m}</code>
                 {owner && m !== device && (
@@ -885,7 +995,7 @@ function Timeline({
         </p>
       )}
       <div className="messages" role="log" aria-labelledby="roomTitle" tabIndex={0} ref={log}>
-        {!r.posts.length && !r.drafts.length && (
+        {!r.posts.length && !outbox.length && (
           <p>{t('Здесь начнётся ваша переписка', 'Start your conversation')}</p>
         )}
         {r.posts.map((p, index) => {
@@ -897,6 +1007,14 @@ function Timeline({
             (!previous || new Date(previous).toDateString() !== date.toDateString());
           const mine = p.author === device,
             original = r.posts.find((o) => o.key === p.reply);
+          const change = inline.get(p.key);
+          const adjacent = (other: typeof p | undefined) =>
+            !!other &&
+            other.author === p.author &&
+            !!other.composedAt &&
+            !!p.composedAt &&
+            Math.abs(other.composedAt - p.composedAt) < 300000 &&
+            new Date(other.composedAt).toDateString() === date?.toDateString();
           const unavailable = t('Сообщение недоступно', 'Message unavailable');
           return (
             <Fragment key={p.key}>
@@ -914,11 +1032,14 @@ function Timeline({
               <div
                 id={p.key}
                 tabIndex={-1}
+                data-follow={adjacent(r.posts[index - 1]) || undefined}
+                data-more={adjacent(r.posts[index + 1]) || undefined}
+                data-direct={!r.owner || undefined}
                 data-incoming={!mine || undefined}
                 data-testid="bubble"
                 className={mine ? 'mine' : 'theirs'}
               >
-                <Avatar id={p.author} />
+                <Avatar id={p.author} face={faceOf(p.author)} />
                 <small className="postBy">
                   {author(p.author)}
                   <span className="feedTime">
@@ -931,9 +1052,14 @@ function Timeline({
                     className="quote"
                     onClick={() => document.getElementById(p.reply ?? '')?.focus()}
                   >
-                    {original && !original.deleted && !original.missing
-                      ? original.text.slice(0, 96)
-                      : unavailable}
+                    {original && !original.deleted && !original.missing ? (
+                      <>
+                        <strong>{author(original.author)}</strong>
+                        <bdi>{original.text.slice(0, 96)}</bdi>
+                      </>
+                    ) : (
+                      unavailable
+                    )}
                   </button>
                 )}
                 {p.deleted ? (
@@ -942,12 +1068,19 @@ function Timeline({
                   unavailable
                 ) : (
                   <>
-                    <span className="bodyText">{p.text}</span>
-                    {Object.entries(p.reactions).map(([v, emoji]) => (
-                      <small className="reaction" key={v}>
-                        {emoji} {author(v)}
-                      </small>
-                    ))}
+                    <span className="bodyText" dir="auto">
+                      {p.text}
+                    </span>
+                    {change && progress(change)}
+                    {Object.keys(p.reactions).length > 0 && (
+                      <span className="reactions">
+                        {Object.entries(p.reactions).map(([v, emoji]) => (
+                          <small className="reaction" data-self={v === device} key={v}>
+                            {emoji} {author(v)}
+                          </small>
+                        ))}
+                      </span>
+                    )}
                     <div className="postTools">
                       {p.edited && t('изменено', 'edited')}{' '}
                       <span className="bubbleTime">
@@ -955,6 +1088,7 @@ function Timeline({
                       </span>
                       {!locked && (
                         <details
+                          onToggle={revealDetails}
                           onClick={(e) => {
                             if (!(e.target instanceof HTMLButtonElement)) return;
                             if (e.currentTarget.contains(document.activeElement)) {
@@ -967,10 +1101,21 @@ function Timeline({
                             aria-label={t('Действия', 'Actions')}
                             title={t('Действия', 'Actions')}
                           >
-                            <span aria-hidden="true">•••</span>
+                            <svg
+                              aria-hidden="true"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 16 16"
+                              fill="currentColor"
+                            >
+                              {[3, 8, 13].map((x) => (
+                                <circle key={x} cx={x} cy="8" r="1.45" />
+                              ))}
+                            </svg>
                           </summary>
                           <button
                             type="button"
+                            disabled={busy}
                             onClick={() => {
                               if (mode?.kind === 'edit') {
                                 set(mode.previous.text);
@@ -986,6 +1131,7 @@ function Timeline({
                             <>
                               <button
                                 type="button"
+                                disabled={busy}
                                 onClick={() => {
                                   choose({
                                     kind: 'edit',
@@ -1004,6 +1150,7 @@ function Timeline({
                               </button>
                               <button
                                 type="button"
+                                disabled={busy}
                                 onClick={() => {
                                   if (
                                     confirm(
@@ -1025,6 +1172,7 @@ function Timeline({
                               <button
                                 type="button"
                                 key={emoji}
+                                disabled={busy}
                                 aria-pressed={p.reactions[device] === emoji}
                                 onClick={() =>
                                   void post({
@@ -1055,13 +1203,14 @@ function Timeline({
             </Fragment>
           );
         })}
-        {r.drafts.map((q) => (
-          <div key={q.key} className="mine">
-            <small data-testid="queued">
-              <span aria-hidden="true">◷ </span>
-              {t('В очереди', 'Queued')}
-            </small>
-            {'text' in q.action ? q.action.text : t('Изменение', 'Change')}
+        {outbox.map((q) => (
+          <div key={q.key} className="mine outgoing">
+            {'text' in q.action && (
+              <span dir="auto" className="bodyText">
+                {q.action.text}
+              </span>
+            )}
+            {progress(q)}
             {q.changed && (
               <>
                 <small>
@@ -1086,14 +1235,22 @@ function Timeline({
           {mode && (
             <button
               type="button"
+              className="replyPreview"
               aria-label={
                 mode.kind === 'edit'
                   ? t('Отменить правку', 'Cancel edit')
                   : t('Отменить ответ', 'Cancel reply')
               }
+              disabled={busy}
               onClick={() => finishMode(false)}
             >
-              {mode.kind === 'edit' ? t('Правка', 'Edit') : t('Ответ', 'Reply')} ×
+              <strong>{mode.kind === 'edit' ? t('Правка', 'Edit') : t('Ответ', 'Reply')}</strong>
+              <bdi>
+                {r.posts
+                  .find((p) => p.key === mode.key && !p.deleted && !p.missing)
+                  ?.text.slice(0, 96)}
+              </bdi>{' '}
+              ×
             </button>
           )}
           <div
@@ -1137,7 +1294,7 @@ function Timeline({
                 ref={input}
                 aria-label={label}
                 placeholder={label + '…'}
-                value={text}
+                value={savingText ? '' : text}
                 readOnly={busy}
                 onChange={(e) => {
                   stroke(e.target.value);

@@ -104,6 +104,8 @@ it('на ПК вводит PIN без панели и начинает ровн�
   if (!input.form) throw Error('Missing form');
   expect(document.activeElement).toBe(input);
   expect(input.type).toBe('password');
+  expect(ui.queryByText('Оформление')).toBeNull();
+  expect(ui.queryByText(/Диагностика/)).toBeNull();
   expect(ui.queryByRole('group', { name: 'Цифровая клавиатура' })).toBeNull();
   expect(ui.queryByRole('button', { name: 'Войти' })).toBeNull();
   fireEvent.change(input, { target: { value: '0123x4' } });

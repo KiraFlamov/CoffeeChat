@@ -427,16 +427,20 @@ export const authApi = {
   async deviceFingerprint() {
     return locked(async (d, i) => hex(await digest(bindingBytes(await d.fingerprint, self(i)))));
   },
-  async profile(name?: string) {
+  async profile(name?: string, avatarId?: number) {
     return locked(async (d, i, save) => {
       if (name !== undefined) {
         const valid = displayName(name);
         if (valid === undefined) throw Error('name');
+        if (avatarId !== undefined) {
+          if (!Number.isInteger(avatarId) || avatarId < 0 || avatarId > 255) throw Error('avatar');
+          i.avatarId = avatarId;
+        }
         i.displayName = valid;
         await save();
         d.revision++;
       }
-      return i.displayName ?? '';
+      return { name: i.displayName ?? '', avatarId: i.avatarId ?? 0 };
     });
   },
   async enableEvents() {
@@ -493,7 +497,8 @@ export const authApi = {
           failures.push(group);
         }
     }
-    return locked(async (_d, identity) => ({
+    return locked(async (d, identity) => ({
+      revision: d.revision,
       enabled: !!identity.events,
       reads: !identity.privateReads,
       receiptAt: nextReceipt(identity.groups),
@@ -524,11 +529,18 @@ export const authApi = {
       if (!i.events || String(action.kind) === 'receipt') throw Error('version');
       const pair = i.direct?.chats.find((c) => c.group === group);
       if (action.kind === 'text')
-        action = { ...action, displayName: i.displayName, composedAt: Date.now() };
-      if (pair) await pairAction(i, pair, action);
-      else enqueueRoom(i, currentRoom(i, group), action, confirmed);
+        action = {
+          ...action,
+          displayName: i.displayName,
+          avatarId: i.avatarId,
+          composedAt: Date.now(),
+        };
+      const key = pair
+        ? await pairAction(i, pair, action)
+        : enqueueRoom(i, currentRoom(i, group), action, confirmed);
       await save();
       d.revision++;
+      return { key, revision: d.revision };
     });
   },
   async visible(group: string, keys: string[]) {

@@ -588,16 +588,6 @@
 .entry .drawer input[type='checkbox']:checked:before {
   transform: translateX(18px);
 }
-.entry .drawer .profiles {
-  gap: 4px;
-  margin-bottom: 12px;
-}
-.entry .drawer .profiles button {
-  padding: 8px 6px;
-  font-size: 13px;
-  flex: auto;
-  min-height: 44px;
-}
 .entry .drawer .preview {
   padding: 12px;
   gap: 6px;
@@ -726,17 +716,6 @@
   }
 }
 
-.entry .drawer .profiles [data-swatch='filter']::before {
-  background: #b4aaff;
-}
-.entry .drawer .profiles [data-swatch='latte']::before {
-  background: #994826;
-}
-.entry .drawer .appearance > small {
-  display: block;
-  color: var(--muted);
-  margin-top: 12px;
-}
 .entry .drawer .appearance select {
   max-width: 60%;
 }
@@ -1047,4 +1026,215 @@
 .entry[data-chat='false'] form:has(.lockIcon) input {
   text-align: center;
   font-size: 22px;
+}
+
+.entry .drawer .faceChoices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  justify-items: center;
+  gap: 8px;
+  border: 0;
+  margin: 18px 0;
+  padding: 0;
+  min-width: 0;
+}
+.entry .drawer .faceChoices legend,
+.entry .drawer .idLabel {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.entry .faceChoices button.textButton {
+  border: 2px solid transparent;
+  padding: 3px;
+  border-radius: 50%;
+  margin: 0;
+}
+.entry .faceChoices button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.entry .drawer .faceChoices .avatar,
+.entry .drawer .profilePreview .avatar {
+  display: grid;
+  border-radius: 50%;
+}
+.entry .faceChoices .avatar {
+  width: 46px;
+  height: 46px;
+}
+.entry .drawer .idLabel + code {
+  display: block;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.entry .workspace .conversation .messages {
+  gap: 10px;
+}
+.entry .workspace .messages > div {
+  line-height: 1.45;
+  padding: 9px 13px;
+  max-width: min(86%, 36rem);
+}
+.entry[data-feed='false'] .workspace .messages > div {
+  box-shadow:
+    0 1px 2px #00000014,
+    inset 0 0 0 1px color-mix(in srgb, currentColor 5%, transparent);
+}
+.entry[data-feed='false'] .workspace .messages [data-more] .avatar,
+.entry[data-feed='false'] .workspace .messages :is([data-follow], [data-direct]) .postBy {
+  display: none;
+}
+.entry[data-feed='false'] .messages .theirs[data-follow] {
+  border-top-left-radius: min(5px, var(--bubble-radius));
+}
+.entry[data-feed='false'] .messages .mine[data-follow] {
+  border-top-right-radius: min(5px, var(--bubble-radius));
+}
+.entry[data-dense='false'] .workspace .messages > div[data-follow] {
+  margin-top: -7px;
+}
+.entry[data-dense='true'] .workspace .conversation .messages {
+  gap: 5px;
+}
+.entry[data-dense='true'] .workspace .messages > div[data-follow] {
+  margin-top: -2px;
+}
+.entry[data-dense='true'][data-feed='false'] .workspace .messages > div {
+  padding: 6px 11px;
+}
+.entry .workspace .conversation .messages .postTools {
+  align-items: center;
+  font-size: 11px;
+  gap: 3px;
+  margin: 0 -6px -4px 10px;
+}
+.entry .workspace .conversation .messages .postTools:has(details[open]) {
+  margin: 8px 0 0;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.entry .workspace .messages .postTools details:not([open]) {
+  font-size: 11px;
+}
+.entry .workspace .conversation .messages .postTools summary {
+  padding: 0;
+  min-height: 28px;
+  min-width: 28px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.entry .workspace .postTools summary svg {
+  opacity: 0.72;
+}
+.entry .workspace .postTools time {
+  font-size: 11px;
+}
+.entry .workspace .postTools details:not(.receipts) {
+  order: 1;
+}
+.entry .workspace .postTools .receipts summary {
+  letter-spacing: normal;
+  padding-right: 2px;
+  font-weight: 700;
+}
+.entry .workspace .postTools .receipts[data-read='true'] summary span {
+  letter-spacing: normal;
+  border-radius: 10px;
+  padding: 0 5px;
+  background: var(--on-own);
+  color: var(--own);
+}
+.entry[data-feed='true'] .workspace .postTools .receipts[data-read='true'] summary span {
+  background: var(--accent);
+  color: var(--surface);
+}
+.entry .workspace .messages .reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.entry .workspace .messages .reactions .reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  opacity: 1;
+  border: 1px solid transparent;
+  max-width: 100%;
+}
+.entry .workspace .messages .reaction[data-self='true'] {
+  border-color: currentColor;
+}
+.entry .workspace .messages .quote {
+  width: 100%;
+  white-space: normal;
+}
+.entry .workspace .messages .quote strong,
+.entry .workspace .replyPreview strong {
+  display: block;
+  margin: 0 0 2px;
+  font-size: 13px;
+}
+.entry .workspace .messages .postTools details[open] {
+  scroll-margin-block: 8px;
+}
+.entry .workspace .messages .postTools details[open] > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.entry .workspace .messages .postTools details[open] > div button {
+  font-size: 18px;
+  padding: 4px;
+}
+
+.entry .workspace .rooms .replyPreview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: var(--ink);
+  border: 0;
+  border-left: 3px solid var(--accent);
+  background: var(--tint);
+  margin: 4px 4%;
+  min-height: 44px;
+}
+.entry .replyPreview bdi {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry .workspace .messages .progressLabel {
+  font-size: 12px;
+  margin-top: 4px;
+  font-weight: 500;
+  text-align: right;
+}
+.entry .workspace .messages .progressLabel::before {
+  content: '◷';
+  margin-right: 5px;
+}
+.entry .workspace .messages .outgoing {
+  opacity: 0.9;
+}
+.entry .workspace .messages .postTools details[open] button {
+  border: none;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.entry .workspace .messages .postTools details[open] button[aria-pressed='true'] {
+  background: var(--surface);
+}
+@media (pointer: coarse) {
+  .entry .workspace .conversation .messages .postTools summary {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .entry .workspace .conversation .messages .postTools:not(:has(details[open])) {
+    margin-block: -9px -10px;
+  }
 }

@@ -190,10 +190,44 @@ it('keeps the review on creation failure and retries without a title', async () 
   const form = await reviewGroup(ui, '  ');
   const submit = form.getByRole('button', { name: 'Create group' });
   fireEvent.click(submit);
-  expect(await form.findByRole('alert')).toBe(document.activeElement);
+  const alert = await form.findByRole('alert');
+  await waitFor(() => expect(document.activeElement).toBe(alert));
   expect(form.getByText(peer)).toBeDefined();
   fireEvent.click(submit);
   await waitFor(() => expect(ui.queryByRole('dialog')).toBeNull());
   expect(create.mock.calls).toEqual([[[peer]], [[peer]]]);
   expect(event).not.toHaveBeenCalled();
+});
+
+it('shows a message before saving, keeps it queued and restores a failed draft', async () => {
+  const event = vi
+    .fn()
+    .mockRejectedValueOnce(Error('storage'))
+    .mockResolvedValueOnce({ key: 'new', revision: 2 });
+  const ui = setup(undefined, undefined, event);
+  fireEvent.click(await ui.findByTestId('open-group'));
+  const input = ui.getByLabelText('Message') as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: 'On my way' } });
+  fireEvent.click(ui.getByTestId('send'));
+  expect(ui.getByTestId('sending').textContent).toContain('Sending');
+  expect(input.value).toBe('');
+  expect(within(ui.getByRole('log')).getByText('On my way')).toBeDefined();
+  await waitFor(() => expect(input.value).toBe('On my way'));
+  expect(ui.queryByTestId('sending')).toBeNull();
+  expect(ui.queryByTestId('queued')).toBeNull();
+  fireEvent.click(ui.getByTestId('send'));
+  await ui.findByTestId('queued');
+  expect(ui.getAllByText('On my way')).toHaveLength(1);
+  expect(input.value).toBe('');
+});
+
+it('shows pending reactions on their original message and rolls back on failure', async () => {
+  const ui = setup(undefined, undefined, vi.fn().mockRejectedValueOnce(Error('storage')));
+  fireEvent.click(await ui.findByTestId('open-group'));
+  const bubble = within(ui.getByTestId('bubble'));
+  fireEvent.click(bubble.getByLabelText('Actions'));
+  fireEvent.click(bubble.getByRole('button', { name: '👍' }));
+  expect(bubble.getByTestId('sending').textContent).toContain('👍');
+  await waitFor(() => expect(bubble.queryByTestId('sending')).toBeNull());
+  expect(bubble.queryByTestId('queued')).toBeNull();
 });

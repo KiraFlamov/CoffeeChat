@@ -26,6 +26,7 @@ type SummaryPost = {
 export function ChatSummary({
   title,
   id,
+  face,
   group,
   posts,
   lang,
@@ -36,6 +37,7 @@ export function ChatSummary({
 }: Props & {
   title: string;
   id?: string;
+  face?: number | undefined;
   group?: boolean;
   posts: SummaryPost[] | undefined;
   fallback?: string | undefined;
@@ -53,7 +55,7 @@ export function ChatSummary({
     : last?.text || fallback || (ru ? 'Пока нет сообщений' : 'No messages yet');
   return (
     <>
-      <Avatar id={id ?? title} group={!!group} />
+      <Avatar face={face} id={id ?? title} group={!!group} />
       <span className="threadSummary">
         <bdi>{title}</bdi>
         <small dir="auto">
@@ -84,6 +86,9 @@ export function ChatSummary({
     </>
   );
 }
+export function revealDetails({ currentTarget }: { currentTarget: HTMLDetailsElement }) {
+  if (currentTarget.open) currentTarget.scrollIntoView?.({ block: 'nearest' });
+}
 export function Receipts({
   lang,
   total,
@@ -96,10 +101,10 @@ export function Receipts({
   const seen = (ru ? 'Прочитано' : 'Read') + ' ' + read.length + '/' + total;
   const label = [sent, delivery, seen].join(' · ');
   return (
-    <details className="receipts">
+    <details onToggle={revealDetails} className="receipts" data-read={!!read.length}>
       <summary aria-label={label} title={label}>
         <span aria-hidden="true">
-          {read.length ? (ru ? 'Прочитано' : 'Read') : delivered.length ? '✓✓' : '✓'}
+          {read.length || delivered.length ? '✓✓' : '✓'}
           {total > 1 &&
             delivered.length > 0 &&
             ' ' + (read.length || delivered.length) + '/' + total}

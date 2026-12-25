@@ -1,3 +1,4 @@
+import { Portrait, faces } from './Portrait';
 const paths = {
   coffee: 'M3 9h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z M17 10h1a4 4 0 0 1 0 8h-2M6 3v2m4-3v3m4-2v2',
   panel: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM9 3v18',
@@ -29,7 +30,21 @@ export function Icon({ name }: { name: keyof typeof paths }) {
     </svg>
   );
 }
-export function Avatar({ id, group = false }: { id: string; group?: boolean }) {
+export function Avatar({
+  id,
+  group = false,
+  face = 0,
+}: {
+  id: string;
+  group?: boolean;
+  face?: number | undefined;
+}) {
+  if (!group && face > 0 && faces[face])
+    return (
+      <span className="avatar" data-face={face} aria-hidden="true">
+        <Portrait index={face} />
+      </span>
+    );
   const variant = (id.charCodeAt(0) + id.charCodeAt(1)) % 4;
   const cool = variant % 2 === 1;
   const hair = cool ? '#33292a' : '#562f26';

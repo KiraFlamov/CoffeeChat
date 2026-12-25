@@ -90,7 +90,9 @@ export function enqueueRoom(d: Identity, r: Room, action: Action, confirmed?: st
   if (confirmed !== undefined && confirmed !== people.join()) throw Error('changed');
   if (w.ended || w.leave || w.close || w.blocked?.length) throw Error('inactive');
   authorize(w.feed, action, hex(self(d).deviceId), r.owner, people, confirmed);
-  w.queue.push({ key: hex(random()), action, audience: people.join() });
+  const key = hex(random());
+  w.queue.push({ key, action, audience: people.join() });
+  return key;
 }
 export function decide(d: Identity, r: Room, key: string, confirm?: string) {
   const w = work(r),
@@ -113,6 +115,7 @@ export function views(d: Identity) {
       members: r.members.map((m) => m.device),
       people,
       title: w.feed.title,
+      avatars: w.feed.avatars ?? {},
       names: w.feed.names ?? {},
       posts: rooms.filter((v) => v.group === r.group).flatMap((v) => work(v).feed.posts),
       drafts: w.queue

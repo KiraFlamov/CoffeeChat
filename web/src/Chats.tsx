@@ -88,7 +88,7 @@ export function Chats({
       <Icon name="settings" />
     </button>
   );
-  const { threads, send, reload, network, connection } = useMessages(worker);
+  const { threads, send, reload, network, connection, revisionSeen } = useMessages(worker);
   const [query, search] = useState('');
 
   const filter = query.trim().toLocaleLowerCase();
@@ -155,7 +155,11 @@ export function Chats({
     offline,
     reload,
     filter,
-    contacts: threads.map((c) => ({ peer: c.peer, name: c.names?.[c.peer]?.name })),
+    contacts: threads.map((c) => ({
+      peer: c.peer,
+      face: c.avatars?.[c.peer]?.id,
+      name: c.names?.[c.peer]?.name,
+    })),
   });
   const add = (
     <button
@@ -193,7 +197,7 @@ export function Chats({
     </label>
   );
   const conversation = current?.events
-    ? rooms.conversation(current, () => select(''))
+    ? rooms.conversation(current, () => select(''), revisionSeen)
     : !current
       ? rooms.conversation()
       : null;
@@ -328,6 +332,7 @@ export function Chats({
               >
                 <ChatSummary
                   title={title}
+                  face={room ? undefined : byGroup.get(group)?.avatars?.[id]?.id}
                   id={id}
                   group={room}
                   lang={lang}
@@ -342,7 +347,7 @@ export function Chats({
         </div>
         <div className="profileBar">
           <button type="button" aria-label={tabs.profile} onClick={() => open('profile')}>
-            <Avatar id={device} />
+            <Avatar id={device} face={rooms.savedAvatar} />
             <span>
               <bdi>{rooms.name || device.slice(0, 8)}</bdi>
               <small>{ru ? 'Мой профиль' : 'My profile'}</small>
@@ -413,10 +418,7 @@ export function Chats({
         <div hidden={page !== 'appearance'}>{appearance}</div>
         <div hidden={page !== 'privacy'}>{rooms.privacy}</div>
         <div hidden={page !== 'profile'}>{rooms.profile}</div>
-        <div hidden={page !== 'device'}>
-          {devicePanel(page === 'device')}
-          <a href="?status">{ru ? 'Диагностика' : 'Diagnostics'} ↗</a>
-        </div>
+        <div hidden={page !== 'device'}>{devicePanel(page === 'device')}</div>
         <div hidden={page !== 'new'} className="chats">
           <button
             className="textButton"
@@ -449,7 +451,7 @@ export function Chats({
             <summary>{lang === 'ru' ? 'Новый личный чат' : 'New direct chat'}</summary>
             <p>
               {lang === 'ru'
-                ? 'Попросите собеседника нажать «Скопировать мой ID» в разделе «Новый чат» и передать вам код.'
+                ? 'Попросите собеседника нажать «Скопировать мой ID» в разделе «Новый чат» и передать вам.'
                 : 'Ask your contact to use “Copy my ID” under “New chat” and share the code with you.'}
             </p>
             <label>

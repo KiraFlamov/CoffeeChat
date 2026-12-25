@@ -9,6 +9,7 @@ type Network = 'online' | 'offline' | 'error';
 export function useMessages(worker: RefObject<CryptoWorker | null>) {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [network, setNetwork] = useState<Network>('online');
+  const [revisionSeen, setRevisionSeen] = useState(-1);
   const [connection, setConnection] = useState(0);
   const requested = useRef(true);
   const reload = useCallback(() => {
@@ -39,6 +40,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
             Date.now() +
             (online && updated.some((t) => t.receiptsPending) ? 5000 : journalFallbackMs);
           setThreads(updated);
+          setRevisionSeen(revision);
           retries = 0;
           setNetwork(online ? 'online' : 'offline');
         }
@@ -72,7 +74,7 @@ export function useMessages(worker: RefObject<CryptoWorker | null>) {
     setThreads((all) => all.map((c) => (c.group === group ? updated : c)));
     reload();
   }
-  return { threads, network, send, reload, connection };
+  return { threads, network, send, reload, connection, revisionSeen };
 }
 
 const copy = {
@@ -135,7 +137,7 @@ export function Conversation({
     const el = log.current;
     if (el) el.scrollTop = first.current && initial ? initial.scroll : el.scrollHeight;
     first.current = false;
-  }, [thread.lines.length, initial]);
+  }, [thread.lines.length, initial, saving]);
   useLayoutEffect(() => {
     const el = log.current;
     const current = { text: draft, scroll: el?.scrollTop ?? 0 };
@@ -190,7 +192,7 @@ export function Conversation({
         </div>
       )}
       <div role="log" tabIndex={0} aria-label={t.peer} ref={log} className="messages">
-        {!thread.lines.length && <p>{t.empty}</p>}
+        {!thread.lines.length && !saving && <p>{t.empty}</p>}
         {thread.lines.map((l) => (
           <div data-testid="bubble" key={l.key} className={l.mine ? 'mine' : 'theirs'}>
             <small>{l.mine ? t.mine : t.peer}</small>
@@ -198,6 +200,12 @@ export function Conversation({
             {l.pending && <small data-testid="queued">{t.pending}</small>}
           </div>
         ))}
+        {saving && (
+          <div className="mine outgoing" role="status">
+            <span className="bodyText">{draft}</span>
+            <small>{lang === 'ru' ? 'Отправляется…' : 'Sending…'}</small>
+          </div>
+        )}
       </div>
       <div className="composer">
         <div className="write">
@@ -206,7 +214,7 @@ export function Conversation({
             placeholder={t.label}
             rows={1}
             ref={input}
-            value={draft}
+            value={saving ? '' : draft}
             readOnly={saving}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {

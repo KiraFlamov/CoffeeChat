@@ -38,7 +38,7 @@ it('не раскрывает удалённый текст через стар�
 it('показывает раздельные счётчики доставки и чтения группы', () => {
   const ui = render(<Receipts lang="ru" total={3} delivered={['one', 'two']} read={['one']} />);
   expect(ui.getByLabelText('Отправлено · Доставлено 2/3 · Прочитано 1/3').textContent).toBe(
-    'Прочитано 1/3',
+    '✓✓ 1/3',
   );
   expect(ui.getByText('Доставлено 2/3 · one, two')).toBeDefined();
   expect(ui.getByText('Прочитано 1/3 · one')).toBeDefined();

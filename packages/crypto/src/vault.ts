@@ -3,6 +3,7 @@ import { argon2id } from 'hash-wasm';
 
 export interface Identity {
   displayName?: string;
+  avatarId?: number;
   privacy?: {
     online: boolean;
     typing: boolean;

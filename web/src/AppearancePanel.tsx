@@ -25,7 +25,6 @@ export function AppearancePanel({
   }
   const options = {
     dense: t('Плотная компоновка', 'Dense layout'),
-    motion: t('Анимации', 'Animations'),
     avatars: t('Аватары', 'Avatars'),
   };
   return (
@@ -34,14 +33,6 @@ export function AppearancePanel({
       <div className="messages preview" aria-hidden="true">
         <div className="theirs">{t('По чашке кофе?', 'Coffee?')}</div>
         <div className="mine">{t('Давай!', 'Sure!')}</div>
-      </div>
-      <small>{t('Готовый профиль', 'Preset')}</small>
-      <div className="profiles">
-        {palettes.map((key) => (
-          <button type="button" key={key} data-swatch={key} onClick={() => change(profile(key))}>
-            {names[key]}
-          </button>
-        ))}
       </div>
       <label>
         {t('Цветовая тема', 'Color theme')}
