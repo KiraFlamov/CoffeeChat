@@ -12,6 +12,7 @@ type Api = CryptoWorker['api'];
 type Activity = Awaited<ReturnType<Api['journalStatus']>>['activity'];
 type Privacy = Awaited<ReturnType<Api['privacy']>>;
 type Draft = {
+  typingSent?: boolean;
   text: string;
   started: string;
   mode:
@@ -614,12 +615,17 @@ function Timeline({
   const tooLong = new TextEncoder().encode(text).length > 4096;
   const disabled = busy || locked || !text.trim() || tooLong;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastStroke = useRef(0);
   const firstRender = useRef(true);
   useLayoutEffect(() => {
     const el = log.current;
     // The parent renders the list before this panel's unmount cleanup.
-    const current = { text, started, mode, scroll: el?.scrollTop ?? 0 };
+    const current = {
+      text,
+      started,
+      mode,
+      scroll: el?.scrollTop ?? 0,
+      typingSent: !!text.trim() && !!drafts.get(group)?.typingSent,
+    };
     drafts.set(group, current);
     return () => {
       current.scroll = el?.scrollTop ?? 0;
@@ -636,25 +642,26 @@ function Timeline({
     };
   }, [worker, group, r.epoch, locked, offline]);
   function stroke(value: string) {
-    const now = Date.now();
     if (!value.trim() || !typing || offline || document.hidden) {
       clearTimeout(timer.current);
       timer.current = undefined;
       return;
     }
-    const gap = now - lastStroke.current;
-    lastStroke.current = now;
-    if (gap > 1000) clearTimeout(timer.current);
-    if (gap <= 1000 && timer.current !== undefined) return;
+    if (timer.current !== undefined || drafts.get(group)?.typingSent) return;
     timer.current = setTimeout(() => {
       timer.current = undefined;
+      const current = drafts.get(group);
       if (
+        current &&
+        !current.typingSent &&
         !document.hidden &&
         navigator.onLine &&
         input.current?.value.trim() &&
         document.activeElement === input.current
-      )
+      ) {
+        current.typingSent = true;
         void worker.current?.api.typing(group, r.epoch).catch(() => undefined);
+      }
     }, 400);
   }
   const visible =

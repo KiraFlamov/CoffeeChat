@@ -14,8 +14,14 @@ function setup(
   event = vi.fn(),
   member = 'peer',
   title = 'Friends',
+  typing?: () => Promise<void>,
 ) {
   const api = {
+    ...(typing && {
+      typing,
+      selectRoom: async () => undefined,
+      privacy: async () => ({ typing: true, typingAvailable: true, publicKey: new Uint8Array() }),
+    }),
     visible,
     createGroup,
     event,
@@ -75,6 +81,27 @@ function setup(
   };
   return ui;
 }
+
+it('sends only one typing hint per draft even after reopening a group', async () => {
+  const typing = vi.fn().mockResolvedValue(undefined);
+  const ui = setup(undefined, undefined, undefined, undefined, undefined, typing);
+  const write = (value: string) => {
+    const input = ui.getByLabelText('Message');
+    input.focus();
+    fireEvent.change(input, { target: { value } });
+  };
+  fireEvent.click(await ui.findByTestId('open-group'));
+  write('one');
+  await waitFor(() => expect(typing).toHaveBeenCalledTimes(1));
+  fireEvent.click(ui.getByLabelText('All chats'));
+  fireEvent.click(await ui.findByTestId('open-group'));
+  write('one more');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(typing).toHaveBeenCalledTimes(1);
+  write('');
+  write('two');
+  await waitFor(() => expect(typing).toHaveBeenCalledTimes(2));
+});
 
 it('filters groups and direct chats together, keeping an open draft across settings and navigation', async () => {
   const ui = setup();
