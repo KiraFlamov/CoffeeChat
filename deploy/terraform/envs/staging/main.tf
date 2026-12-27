@@ -61,8 +61,22 @@ variable "admin_public_key" {
   default     = "aEKiKSLiFeNVA3YqHTQLrqKrYt9hY3s_2c5u5GygzzY"
 }
 
+variable "activity" {
+  description = "Independent activity flags and an optional reference to a Lockbox version containing the vapid key."
+  type = object({
+    online = bool
+    typing = bool
+    push = optional(object({
+      id         = string
+      version_id = string
+    }))
+  })
+  default = { online = true, typing = true }
+}
+
 module "stand" {
-  source = "../../modules/stand"
+  activity = var.activity
+  source   = "../../modules/stand"
 
   folder_name         = "staging"
   web_bucket          = "coffeechat-staging"

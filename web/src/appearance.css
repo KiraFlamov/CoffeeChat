@@ -1,0 +1,485 @@
+.entry[data-theme] {
+  --paper: #191818;
+  --surface: #252222;
+  --ink: #fff5e9;
+  --accent: #f4bd79;
+  --own: #f4bd79;
+  --on-own: #271d14;
+  --muted: color-mix(in srgb, var(--ink) 70%, var(--surface));
+  --line: color-mix(in srgb, var(--ink) 12%, transparent);
+  --tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: dark;
+  padding-top: max(20px, env(safe-area-inset-top));
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.entry[data-theme='latte'] {
+  --surface: #fffdfa;
+  --paper: #f6efe5;
+  --ink: #36241b;
+  --accent: #994826;
+  --own: #98452a;
+  --on-own: white;
+  color-scheme: light;
+}
+.entry[data-theme='filter'] {
+  --surface: #1d1e26;
+  --paper: #161720;
+  --accent: #b4aaff;
+  --ink: #f3f2ff;
+  --own: #5847c6;
+  --on-own: white;
+}
+.entry[data-theme] .panel {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.entry[data-theme] aside {
+  background: var(--tint);
+  color: var(--ink);
+}
+.entry[data-theme] :is(.language, textarea, input, code, select) {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+  accent-color: var(--accent);
+}
+.entry[data-theme] textarea {
+  font-size: 16px;
+}
+.entry[data-theme] textarea::placeholder {
+  color: var(--muted);
+}
+.entry[data-theme] :is(.chats, .rooms) {
+  color: var(--ink);
+}
+.entry[data-theme] :is(form p, footer) {
+  color: var(--muted);
+}
+.entry[data-theme] :is(.textButton, .progress, summary, .wordmark svg) {
+  color: var(--accent);
+}
+.entry[data-theme] .wordmark svg path + path {
+  stroke: var(--surface);
+}
+.entry[data-theme] .progress i {
+  background: var(--line);
+}
+.entry[data-theme] .progress i.done {
+  background: var(--accent);
+}
+.entry[data-theme] .primary,
+.entry[data-theme] .messages .mine {
+  background: var(--own);
+  color: var(--on-own);
+}
+.entry[data-theme] .primary:hover {
+  filter: brightness(1.08);
+}
+.entry[data-theme] :focus-visible {
+  outline-color: var(--accent);
+}
+.entry[data-theme] form [role='alert'] {
+  color: #ffad9e;
+}
+.entry[data-theme='latte'] form [role='alert'] {
+  color: #a12716;
+}
+.entry[data-theme] .messages {
+  background: var(--paper);
+}
+.entry[data-theme] .messages > div {
+  font-size: var(--message-size);
+  border-radius: var(--bubble-radius);
+}
+.entry[data-theme] .messages .theirs {
+  background: var(--surface);
+  color: var(--ink);
+}
+.entry[data-theme] .messages :is(summary, button) {
+  color: inherit;
+}
+.entry[data-theme] .rooms .messages button[aria-pressed='true'] {
+  color: #36241b;
+}
+.entry[data-feed='true'] .messages > div {
+  background: transparent;
+  color: var(--ink);
+  border-radius: 0;
+  max-width: 100%;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.entry[data-feed='true'] .messages .mine {
+  border-inline-start: 3px solid var(--accent);
+}
+.entry[data-dense='true'] .messages {
+  gap: 4px;
+  padding: 6px;
+}
+.entry[data-dense='true'] .messages > div {
+  padding: 5px 9px;
+}
+.entry .appearance {
+  width: min(100%, 960px);
+  margin: 0 0 16px;
+}
+.entry summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.entry .appearance[open] {
+  background: var(--surface);
+  padding: 16px;
+  border-radius: 16px;
+}
+.entry .appearance label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.entry .appearance input {
+  margin: 0;
+  padding: 0;
+  width: min(200px, 100%);
+}
+.entry .appearance input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+.entry .appearance select {
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.entry .messages.preview {
+  height: auto;
+  margin-bottom: 0;
+}
+.entry .avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+.entry[data-avatars='false'] .avatar,
+.entry[data-chat='true'] aside {
+  display: none;
+}
+.entry[data-motion='false'] * {
+  transition: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.entry .conversation h2,
+.entry .rooms h2,
+.entry .chats h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  margin-block: 12px;
+}
+.entry .conversation > .textButton:first-child {
+  padding-top: 0;
+}
+.entry .conversation .messages {
+  height: clamp(180px, calc(100dvh - 395px), 700px);
+  padding: 10px;
+  overscroll-behavior: contain;
+}
+.entry .conversation .composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.entry .conversation .composer textarea {
+  min-height: 46px;
+  max-height: 140px;
+  resize: vertical;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 16px;
+  field-sizing: content;
+}
+.entry .conversation .composer .primary {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  padding: 0;
+  margin: 0;
+}
+.entry .composer .sendTitle {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+.entry .settings input:not([type='checkbox']) {
+  font: inherit;
+  letter-spacing: normal;
+}
+.entry .settings p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.entry .settings {
+  margin-block: 12px;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+}
+.entry[data-feed='true'] .messages > div:is(.mine, .theirs) {
+  background: transparent;
+  color: var(--ink);
+}
+@media (max-width: 370px) {
+  .entry[data-chat='true'] .wordmark {
+    font-size: 16px;
+  }
+  .entry[data-chat='true'] .wordmark svg {
+    width: 22px;
+  }
+  .entry[data-chat='true'] header {
+    gap: 4px;
+  }
+  .entry .lockChat {
+    font-size: 12px;
+  }
+}
+.entry .threadSummary {
+  min-width: 0;
+  flex: 1;
+  font-weight: 650;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+.entry .threadSummary > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.entry .threadSummary small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.entry time {
+  font-size: 12px;
+  opacity: 0.85;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.entry .unread {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 20px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--own);
+  color: var(--on-own);
+}
+.entry .threadLink {
+  position: relative;
+}
+
+.entry .myDevice code {
+  letter-spacing: normal;
+}
+.entry .threadMeta {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.entry .threadMeta:empty {
+  display: none;
+}
+.entry .threadSummary em {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 600;
+}
+.entry .newDirect summary {
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.entry .postTools {
+  display: flex;
+  align-items: start;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  white-space: normal;
+}
+.entry .postTools details[open] {
+  flex-basis: 100%;
+}
+.entry .rooms .postTools summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 36px;
+  border-radius: 10px;
+  font-weight: 650;
+}
+.entry .postTools summary::-webkit-details-marker {
+  display: none;
+}
+.entry .postTools summary:hover,
+.entry .postTools details[open] summary {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.entry .postTools :focus-visible {
+  outline-color: currentColor;
+  outline-offset: 0;
+}
+.entry .rooms .postTools button:not(.primary) {
+  min-height: 44px;
+  min-width: 44px;
+}
+@media (pointer: coarse) {
+  .entry .rooms .postTools summary,
+  .entry .rooms > details > summary {
+    min-height: 44px;
+  }
+}
+.entry .profilePreview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.entry .groupBuilder fieldset {
+  min-width: 0;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.entry .groupBuilder .privacy input {
+  flex: none;
+}
+.entry .groupBuilder .privacy span {
+  min-width: 0;
+}
+.entry .groupBuilder code,
+.entry .myDevice code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.entry .groupBuilder p,
+.entry .myDevice p,
+.entry .newDirect p {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0;
+}
+.entry .groupBuilder textarea {
+  width: 100%;
+  font-size: 16px;
+  min-height: 88px;
+}
+.entry .groupBuilder [aria-invalid='true'] {
+  border-color: var(--accent);
+}
+.entry .groupBuilder [role='status'] {
+  color: var(--accent);
+}
+.entry .myDevice[open],
+.entry .conversation .offlineNotice {
+  background: var(--tint);
+  border-radius: 14px;
+  padding: 12px;
+}
+.entry .myDevice summary {
+  padding-block: 12px;
+}
+.entry .myDevice .textButton {
+  min-height: 44px;
+}
+.entry .pinPad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 320px;
+  margin: 16px auto 0;
+}
+.entry .pinPad button {
+  color: var(--ink);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  min-height: clamp(44px, 6.4svh, 58px);
+  font: 600 20px/1 system-ui;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.entry .pinPad button:active:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-own);
+}
+.entry .pinPad button:disabled {
+  opacity: 0.55;
+}
+.entry form:has(.pinPad) input {
+  text-align: center;
+  letter-spacing: 0.65em;
+}
+.entry form:has(.pinPad) p {
+  margin-block: 8px;
+}
+.entry input[aria-invalid='true'] {
+  border-color: var(--accent);
+}
+.entry h1,
+.entry button,
+.entry label {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .entry form:has(.pinPad) {
+    padding: 18px;
+  }
+  .entry form:has(.pinPad) .primary {
+    margin-top: 12px;
+  }
+  .entry form:has(.pinPad) input {
+    padding: 9px;
+  }
+}

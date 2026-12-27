@@ -1,5 +1,11 @@
+import { useMedia } from './useMedia';
+import { Icon } from './Icon';
+import { Install } from './Install';
+import { AppearancePanel } from './AppearancePanel';
+import { appearanceKey, readAppearance } from './appearance';
+import type { CSSProperties } from 'react';
 import { Chats } from './Chats';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   startCryptoWorker,
   type AuthConfig,
@@ -8,7 +14,10 @@ import {
 } from '@coffeechat/crypto';
 import { copy } from './authCopy';
 import { Coffee } from './Coffee';
+import { applyUpdate, watchShell } from './pwa';
 import './sign-in.css';
+import './appearance.css';
+import './workspace.css';
 
 type View = AuthView | { step: 'pin' | 'loading' };
 type Issue = keyof typeof copy.ru.errors;
@@ -16,30 +25,64 @@ const backgroundLimit = 15 * 60 * 1000;
 const lockEvent = 'coffeechat:lock';
 
 export function SignIn({ config }: { config: AuthConfig }) {
-  const [lang, setLang] = useState<'ru' | 'en'>(() =>
-    localStorage.getItem('language') === 'en' ? 'en' : 'ru',
-  );
+  const [lang, setLang] = useState<'ru' | 'en'>(() => {
+    try {
+      return localStorage.getItem('language') === 'en' ? 'en' : 'ru';
+    } catch {
+      return 'ru';
+    }
+  });
+  const [languageUnsaved, setLanguageUnsaved] = useState(false);
+  const lockChannel = useRef<BroadcastChannel | null>(null);
+  const [look, setLook] = useState(readAppearance);
+  const [lookUnsaved, fail] = useState(false);
+  function changeLook(next: typeof look) {
+    setLook(next);
+    try {
+      localStorage.setItem(appearanceKey, JSON.stringify(next));
+      fail(false);
+    } catch {
+      fail(true);
+    }
+  }
   const t = copy[lang];
   const [view, setView] = useState<View>({ step: 'loading' });
   const [issue, setIssue] = useState<Issue | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fingerprint, setFingerprint] = useState('');
   const [copied, setCopied] = useState(false);
   const [invite, setInvite] = useState('');
   const [pin, setPin] = useState('');
+  const repeatInput = useRef<HTMLInputElement>(null);
+  const pinInput = useRef<HTMLInputElement>(null);
   const [again, setAgain] = useState('');
   const [now, setNow] = useState(Date.now);
+  const [update, setUpdate] = useState<ServiceWorker | null>(null);
   const worker = useRef<CryptoWorker | null>(null);
   const running = useRef(false);
   const step = view.step;
   const retryAt = 'retryAt' in view ? view.retryAt : 0;
   const wait = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  const canEnterPin = !busy && !wait;
+  const touch = useMedia('(pointer: coarse) and (max-width: 1024px)');
+  const showPad = step === 'locked' && touch;
+  useEffect(() => {
+    if (canEnterPin && (step === 'pin' || (step === 'locked' && !showPad)))
+      pinInput.current?.focus({ preventScroll: true });
+  }, [step, canEnterPin, showPad]);
   const number = step === 'invite' ? 1 : step === 'pin' ? 2 : step === 'pending' ? 3 : 0;
   const [title, description] = t[step];
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    localStorage.setItem('language', lang);
+    try {
+      localStorage.setItem('language', lang);
+      setLanguageUnsaved(false);
+    } catch {
+      setLanguageUnsaved(true);
+    }
   }, [lang]);
+  useEffect(() => watchShell(setUpdate), []);
   useEffect(() => {
     if (!retryAt || Date.now() >= retryAt) return;
     const timer = setInterval(() => {
@@ -53,6 +96,9 @@ export function SignIn({ config }: { config: AuthConfig }) {
     const w = worker.current;
     if (!w) return;
     worker.current = null;
+    setFingerprint('');
+    setCopied(false);
+    setIssue(null);
     setView({ step: 'loading' });
     setInvite('');
     setPin('');
@@ -75,6 +121,8 @@ export function SignIn({ config }: { config: AuthConfig }) {
     // В соседних вкладках свой воркер и отдельная серверная сессия.
     try {
       localStorage.setItem(lockEvent, String(Date.now()));
+    } catch {
+      lockChannel.current?.postMessage('lock');
     } finally {
       lock();
     }
@@ -97,6 +145,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
       clearTimeout(timer);
       if (document.hidden) {
         hidden = Date.now();
+        void w.api.background?.().catch(() => undefined);
         timer = setTimeout(lock, backgroundLimit);
       } else if (hidden && Date.now() - hidden >= backgroundLimit) lock();
     }
@@ -112,6 +161,15 @@ export function SignIn({ config }: { config: AuthConfig }) {
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', exit);
     window.addEventListener('storage', onStorage);
+    try {
+      const channel = new BroadcastChannel(lockEvent);
+      channel.onmessage = (event) => {
+        if (event.data === 'lock') lock();
+      };
+      lockChannel.current = channel;
+    } catch {
+      /* Storage events still work in browsers without BroadcastChannel. */
+    }
     window.addEventListener('pageshow', restore);
     return () => {
       clearTimeout(startup);
@@ -119,6 +177,8 @@ export function SignIn({ config }: { config: AuthConfig }) {
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', exit);
       window.removeEventListener('storage', onStorage);
+      lockChannel.current?.close();
+      lockChannel.current = null;
       window.removeEventListener('pageshow', restore);
       worker.current = null;
       w.terminate();
@@ -181,10 +241,18 @@ export function SignIn({ config }: { config: AuthConfig }) {
     };
   }, [step]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  function changePin(value: string) {
+    if (!canEnterPin || running.current) return;
+    const digits = value.replace(/\D/g, '').slice(0, 6);
+    setIssue(null);
+    if (step === 'locked' && digits.length === 6) void submit(digits);
+    else setPin(digits);
+  }
+
+  async function submit(code = pin) {
     const w = worker.current;
-    if (!w || running.current || busy || wait) return;
+    if (!w || running.current || busy || wait || step === 'connected') return;
+    if (step === 'locked' && code.length !== 6) return;
     setIssue(null);
     if (step === 'pending' || step === 'offline') {
       setBusy(true);
@@ -194,6 +262,8 @@ export function SignIn({ config }: { config: AuthConfig }) {
     }
     if (step === 'pin' && pin !== again) {
       setIssue('mismatch');
+      setAgain('');
+      repeatInput.current?.focus();
       return;
     }
     setBusy(true);
@@ -210,7 +280,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
         next = await w.api.enroll(invite, pin);
         setInvite('');
       } else if (step === 'locked') {
-        next = await w.api.unlock(pin);
+        next = await w.api.unlock(code);
         if (next.step === 'locked') {
           setNow(Date.now());
           setIssue('pin');
@@ -236,7 +306,7 @@ export function SignIn({ config }: { config: AuthConfig }) {
   const button = {
     invite: t.next,
     pin: t.create,
-    locked: t.enter,
+    locked: '',
     pending: t.refresh,
     expired: t.again,
     offline: t.retry,
@@ -255,28 +325,70 @@ export function SignIn({ config }: { config: AuthConfig }) {
     disabled: busy || wait > 0,
   } as const;
   return (
-    <main className="entry">
-      <header>
-        <span className="wordmark">
-          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M2 5h20v7h3a6 6 0 0 1 0 12h-6q-4 3-10 1l-6 4 1-8Q2 18 2 14zm20 10-1 6h4a3 3 0 0 0 0-6Z"
-            />
-            <path stroke="#fff4dd" strokeWidth="2" d="M7 11h10M7 16h6" />
-          </svg>
-          CoffeeChat
-        </span>
-        <button className="language" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
-          {lang === 'ru' ? 'EN' : 'RU'}
-        </button>
-      </header>
+    <main
+      className="entry"
+      data-theme={look.palette}
+      data-feed={look.feed}
+      data-dense={look.dense}
+      data-avatars={look.avatars}
+      data-motion={look.motion}
+      data-compact={look.compact}
+      data-chat={step === 'connected'}
+      style={
+        {
+          '--message-size': look.size + 'px',
+          '--bubble-radius': look.radius + 'px',
+        } as CSSProperties
+      }
+    >
+      {step !== 'connected' && (
+        <header>
+          <span className="wordmark">
+            <Icon name="coffee" /> CoffeeChat
+          </span>
+          <button
+            type="button"
+            className="language"
+            onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}
+          >
+            {lang === 'ru' ? 'EN' : 'RU'}
+          </button>
+        </header>
+      )}
+      {/* До входа нет ни черновика, ни отправки, которые обновление могло бы прервать. */}
+      {update && !busy && (step === 'locked' || (step === 'invite' && !invite)) && (
+        <p className="update" role="status">
+          {t.updateReady}
+          <button type="button" className="textButton" onClick={() => applyUpdate(update)}>
+            {t.update}
+          </button>
+        </p>
+      )}
+      {languageUnsaved && (
+        <p role="status">
+          {lang === 'ru'
+            ? 'Не удалось сохранить выбор языка.'
+            : 'Could not save your language preference.'}
+        </p>
+      )}
       <section className="panel">
         <aside>
           <Coffee />
-          <p>{t.tagline}</p>
         </aside>
-        <form onSubmit={submit} key={step}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+          key={step}
+        >
+          {step === 'locked' ? (
+            <span className="lockIcon">
+              <Icon name="lock" />
+            </span>
+          ) : (
+            step !== 'connected' && <Coffee />
+          )}
           {number > 0 && (
             <div className="progress">
               {t.step} {number} {t.of} 3{' '}
@@ -287,8 +399,13 @@ export function SignIn({ config }: { config: AuthConfig }) {
               </span>
             </div>
           )}
-          <h1 aria-live="polite">{title}</h1>
-          <p>{description}</p>
+          {step !== 'connected' && (
+            <>
+              <h1 aria-live="polite">{title}</h1>
+              <p>{description}</p>
+            </>
+          )}
+          {step === 'invite' && <Install lang={lang} />}
           {step === 'invite' && (
             <label>
               {t.invitation}
@@ -306,13 +423,24 @@ export function SignIn({ config }: { config: AuthConfig }) {
             </label>
           )}
           {(step === 'pin' || step === 'locked') && (
-            <label>
-              PIN
+            <label className={showPad ? 'pinEntry' : undefined}>
+              <span>PIN</span>
+              {showPad && (
+                <span className="dots" aria-hidden="true">
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <i key={i} data-filled={i < pin.length} />
+                  ))}
+                </span>
+              )}
               <input
                 {...input}
+                ref={pinInput}
+                aria-invalid={issue === 'pin'}
+                aria-describedby={issue === 'pin' ? 'auth-error' : undefined}
                 value={pin}
                 autoComplete="off"
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                inputMode={showPad ? 'none' : 'numeric'}
+                onChange={(e) => changePin(e.target.value)}
               />
             </label>
           )}
@@ -321,11 +449,49 @@ export function SignIn({ config }: { config: AuthConfig }) {
               {t.confirm}
               <input
                 {...input}
+                ref={repeatInput}
+                aria-invalid={issue === 'mismatch'}
+                aria-describedby={issue === 'mismatch' ? 'auth-error' : undefined}
                 value={again}
                 autoComplete="off"
-                onChange={(e) => setAgain(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => {
+                  setAgain(e.target.value.replace(/\D/g, ''));
+                  setIssue(null);
+                }}
               />
             </label>
+          )}
+          {showPad && (
+            <div
+              role="group"
+              className="pinPad"
+              aria-label={lang === 'ru' ? 'Цифровая клавиатура' : 'Number pad'}
+            >
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'erase'].map((key) => {
+                const clear = key === 'clear',
+                  erase = key === 'erase';
+                const label = clear
+                  ? lang === 'ru'
+                    ? 'Очистить PIN'
+                    : 'Clear PIN'
+                  : erase
+                    ? lang === 'ru'
+                      ? 'Стереть цифру'
+                      : 'Delete digit'
+                    : key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={label}
+                    disabled={input.disabled}
+                    onClick={() => changePin(clear ? '' : erase ? pin.slice(0, -1) : pin + key)}
+                  >
+                    {clear ? '×' : erase ? '⌫' : key}
+                  </button>
+                );
+              })}
+            </div>
           )}
           {view.step === 'pending' && (
             <>
@@ -352,16 +518,90 @@ export function SignIn({ config }: { config: AuthConfig }) {
           )}
           {view.step === 'connected' && (
             <>
-              <strong>{t.device}</strong>
-              <code data-testid="device">{view.device}</code>
-              <Chats worker={worker} lang={lang} device={view.device} />
+              <Chats
+                worker={worker}
+                lang={lang}
+                device={view.device}
+                lock={lockAll}
+                compact={look.compact}
+                toggle={() => changeLook({ ...look, compact: !look.compact })}
+                appearance={
+                  <AppearancePanel
+                    embedded
+                    lang={lang}
+                    value={look}
+                    set={changeLook}
+                    failed={lookUnsaved}
+                  />
+                }
+                language={
+                  <button
+                    type="button"
+                    className="language"
+                    onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}
+                  >
+                    {lang === 'ru' ? 'EN' : 'RU'}
+                  </button>
+                }
+                devicePanel={(visible) => (
+                  <details
+                    open={visible}
+                    className="myDevice"
+                    onToggle={(e) => {
+                      if (e.currentTarget.open && !fingerprint)
+                        void worker.current?.api
+                          .deviceFingerprint()
+                          .then((value) => {
+                            setFingerprint(value);
+                            setIssue(null);
+                          })
+                          .catch(() => setIssue('storage'));
+                    }}
+                  >
+                    <summary>{lang === 'ru' ? 'Моё устройство' : 'My device'}</summary>
+                    <strong>{lang === 'ru' ? 'Этот браузер' : 'This browser'}</strong>
+                    <p>{description}</p>
+                    <strong>{t.device}</strong>
+                    <code data-testid="device">{view.device}</code>
+                    {issue && <p role="alert">{t.errors[issue]}</p>}
+                    {fingerprint && (
+                      <>
+                        <strong>
+                          {lang === 'ru' ? 'Отпечаток устройства' : 'Device fingerprint'}
+                        </strong>
+                        <code>{fingerprint}</code>
+                      </>
+                    )}
+                    <p>
+                      {lang === 'ru'
+                        ? 'После блокировки для входа потребуется PIN. Для отзыва устройства обратитесь к администратору.'
+                        : 'Unlock with your PIN after locking. Contact your administrator to revoke this device.'}
+                    </p>
+                    <button type="button" className="primary" onClick={lockAll}>
+                      {t.lock} CoffeeChat
+                    </button>
+                  </details>
+                )}
+              />
             </>
           )}
-          {issue && <p role="alert">{t.errors[issue]}</p>}
-          {button && (
+          {issue && step !== 'connected' && (
+            <p id="auth-error" role="alert">
+              {t.errors[issue]}
+            </p>
+          )}
+          {step === 'locked' && (busy || wait > 0) && (
+            <p role="status">{busy ? t.working : t.wait + ' ' + wait + ' ' + t.seconds}</p>
+          )}
+          {button && step !== 'connected' && (
             <button
               className={step === 'pending' ? 'textButton' : 'primary'}
-              disabled={busy || wait > 0 || (step === 'invite' && !invite.trim())}
+              disabled={
+                busy ||
+                wait > 0 ||
+                (step === 'invite' && !invite.trim()) ||
+                (step === 'pin' && (pin.length !== 6 || again.length !== 6))
+              }
             >
               {busy ? t.working : wait ? t.wait + ' ' + wait + ' ' + t.seconds : button}
               {!busy && number > 0 && step !== 'pending' && <span aria-hidden="true"> →</span>}
@@ -405,7 +645,6 @@ export function SignIn({ config }: { config: AuthConfig }) {
           </svg>
           {t.privacy}
         </span>
-        <a href="?status">{t.status} ↗</a>
       </footer>
     </main>
   );

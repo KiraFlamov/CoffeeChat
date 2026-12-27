@@ -7,7 +7,14 @@ import (
 	"time"
 )
 
-var assetPath = regexp.MustCompile(`^/assets/[a-zA-Z0-9_-]+\.(js|css)$`)
+var assetPath = regexp.MustCompile(`^/assets/[a-zA-Z0-9_-]+\.(js|css|wasm|woff2)$`)
+
+// staticFiles — файлы сборки вне /assets/. Тот же список должен быть в deploy/gateway.yaml.
+var staticFiles = map[string]bool{
+	"/index.html": true, "/sw.js": true,
+	"/chat.webmanifest": true, "/chat-180.png": true, "/chat-192.png": true, "/chat-512.png": true,
+	"/admin.webmanifest": true, "/admin-192.png": true, "/admin-512.png": true,
+}
 
 func withWeb(next http.Handler, origin string, client *http.Client) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -19,7 +26,7 @@ func withWeb(next http.Handler, origin string, client *http.Client) http.Handler
 		if path == "/" || path == "/admin" || path == "/admin/" {
 			path = "/index.html"
 		}
-		if path != "/admin.webmanifest" && path != "/admin-192.png" && path != "/admin-512.png" && path != "/index.html" && path != "/sw.js" && !assetPath.MatchString(path) {
+		if !staticFiles[path] && !assetPath.MatchString(path) {
 			next.ServeHTTP(w, r)
 			return
 		}

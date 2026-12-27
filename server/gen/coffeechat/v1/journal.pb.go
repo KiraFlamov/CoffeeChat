@@ -392,6 +392,7 @@ type CheckJournalsRequest struct {
 	GroupIds [][]byte               `protobuf:"bytes,1,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
 	// Только для групп. Порядок соответствует group_ids, пустой список сохраняет старое поведение.
 	Progress      []*GroupProgress `protobuf:"bytes,2,rep,name=progress,proto3" json:"progress,omitempty"`
+	OnlineGroupId []byte           `protobuf:"bytes,3,opt,name=online_group_id,json=onlineGroupId,proto3" json:"online_group_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -436,6 +437,13 @@ func (x *CheckJournalsRequest) GetGroupIds() [][]byte {
 func (x *CheckJournalsRequest) GetProgress() []*GroupProgress {
 	if x != nil {
 		return x.Progress
+	}
+	return nil
+}
+
+func (x *CheckJournalsRequest) GetOnlineGroupId() []byte {
+	if x != nil {
+		return x.OnlineGroupId
 	}
 	return nil
 }
@@ -565,8 +573,9 @@ type CheckJournalsResponse struct {
 	// Последний сохранённый seq каждого чата в порядке запроса.
 	LastSeqs []uint64 `protobuf:"varint,1,rep,packed,name=last_seqs,json=lastSeqs,proto3" json:"last_seqs,omitempty"`
 	// В сумме до 12 записей на весь ответ. Остальное дочитывается через ReadJournal.
-	Deltas           []*GroupDelta `protobuf:"bytes,2,rep,name=deltas,proto3" json:"deltas,omitempty"`
-	HasGroupWelcomes bool          `protobuf:"varint,3,opt,name=has_group_welcomes,json=hasGroupWelcomes,proto3" json:"has_group_welcomes,omitempty"`
+	Deltas           []*GroupDelta   `protobuf:"bytes,2,rep,name=deltas,proto3" json:"deltas,omitempty"`
+	HasGroupWelcomes bool            `protobuf:"varint,3,opt,name=has_group_welcomes,json=hasGroupWelcomes,proto3" json:"has_group_welcomes,omitempty"`
+	Online           *OnlineSnapshot `protobuf:"bytes,4,opt,name=online,proto3" json:"online,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -622,9 +631,19 @@ func (x *CheckJournalsResponse) GetHasGroupWelcomes() bool {
 	return false
 }
 
+func (x *CheckJournalsResponse) GetOnline() *OnlineSnapshot {
+	if x != nil {
+		return x.Online
+	}
+	return nil
+}
+
 type SendMessageRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Envelope      *Envelope              `protobuf:"bytes,1,opt,name=envelope,proto3" json:"envelope,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Envelope    *Envelope              `protobuf:"bytes,1,opt,name=envelope,proto3" json:"envelope,omitempty"`
+	RequestPush bool                   `protobuf:"varint,2,opt,name=request_push,json=requestPush,proto3" json:"request_push,omitempty"`
+	// Только для группы. Запросить страницу от сохранённой позиции до новой записи.
+	Progress      *GroupProgress `protobuf:"bytes,3,opt,name=progress,proto3" json:"progress,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -666,9 +685,25 @@ func (x *SendMessageRequest) GetEnvelope() *Envelope {
 	return nil
 }
 
+func (x *SendMessageRequest) GetRequestPush() bool {
+	if x != nil {
+		return x.RequestPush
+	}
+	return false
+}
+
+func (x *SendMessageRequest) GetProgress() *GroupProgress {
+	if x != nil {
+		return x.Progress
+	}
+	return nil
+}
+
 type SendMessageResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ack           *SendAck               `protobuf:"bytes,1,opt,name=ack,proto3" json:"ack,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ack   *SendAck               `protobuf:"bytes,1,opt,name=ack,proto3" json:"ack,omitempty"`
+	// При повторе или длинном разрыве клиент дочитывает журнал обычным способом.
+	Page          *ReadJournalResponse `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -706,6 +741,13 @@ func (*SendMessageResponse) Descriptor() ([]byte, []int) {
 func (x *SendMessageResponse) GetAck() *SendAck {
 	if x != nil {
 		return x.Ack
+	}
+	return nil
+}
+
+func (x *SendMessageResponse) GetPage() *ReadJournalResponse {
+	if x != nil {
+		return x.Page
 	}
 	return nil
 }
@@ -818,7 +860,7 @@ var File_coffeechat_v1_journal_proto protoreflect.FileDescriptor
 
 const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\n" +
-	"\x1bcoffeechat/v1/journal.proto\x12\rcoffeechat.v1\"\xce\x01\n" +
+	"\x1bcoffeechat/v1/journal.proto\x12\rcoffeechat.v1\x1a\x1ccoffeechat/v1/activity.proto\"\xce\x01\n" +
 	"\bEnvelope\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +
@@ -843,10 +885,11 @@ const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\ajoin_id\x18\x04 \x01(\fR\x06joinId\"g\n" +
 	"\x13ReadJournalResponse\x125\n" +
 	"\aentries\x18\x01 \x03(\v2\x1b.coffeechat.v1.JournalEntryR\aentries\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"m\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\x95\x01\n" +
 	"\x14CheckJournalsRequest\x12\x1b\n" +
 	"\tgroup_ids\x18\x01 \x03(\fR\bgroupIds\x128\n" +
-	"\bprogress\x18\x02 \x03(\v2\x1c.coffeechat.v1.GroupProgressR\bprogress\"E\n" +
+	"\bprogress\x18\x02 \x03(\v2\x1c.coffeechat.v1.GroupProgressR\bprogress\x12&\n" +
+	"\x0fonline_group_id\x18\x03 \x01(\fR\ronlineGroupId\"E\n" +
 	"\rGroupProgress\x12\x17\n" +
 	"\ajoin_id\x18\x01 \x01(\fR\x06joinId\x12\x1b\n" +
 	"\tafter_seq\x18\x02 \x01(\x04R\bafterSeq\"\xa6\x01\n" +
@@ -855,15 +898,19 @@ const file_coffeechat_v1_journal_proto_rawDesc = "" +
 	"\x04page\x18\x01 \x01(\v2\".coffeechat.v1.ReadJournalResponseR\x04page\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12!\n" +
 	"\fowner_device\x18\x03 \x01(\fR\vownerDevice\x12'\n" +
-	"\x0fpending_removal\x18\x04 \x01(\bR\x0ependingRemoval\"\x95\x01\n" +
+	"\x0fpending_removal\x18\x04 \x01(\bR\x0ependingRemoval\"\xcc\x01\n" +
 	"\x15CheckJournalsResponse\x12\x1b\n" +
 	"\tlast_seqs\x18\x01 \x03(\x04R\blastSeqs\x121\n" +
 	"\x06deltas\x18\x02 \x03(\v2\x19.coffeechat.v1.GroupDeltaR\x06deltas\x12,\n" +
-	"\x12has_group_welcomes\x18\x03 \x01(\bR\x10hasGroupWelcomes\"I\n" +
+	"\x12has_group_welcomes\x18\x03 \x01(\bR\x10hasGroupWelcomes\x125\n" +
+	"\x06online\x18\x04 \x01(\v2\x1d.coffeechat.v1.OnlineSnapshotR\x06online\"\xa6\x01\n" +
 	"\x12SendMessageRequest\x123\n" +
-	"\benvelope\x18\x01 \x01(\v2\x17.coffeechat.v1.EnvelopeR\benvelope\"?\n" +
+	"\benvelope\x18\x01 \x01(\v2\x17.coffeechat.v1.EnvelopeR\benvelope\x12!\n" +
+	"\frequest_push\x18\x02 \x01(\bR\vrequestPush\x128\n" +
+	"\bprogress\x18\x03 \x01(\v2\x1c.coffeechat.v1.GroupProgressR\bprogress\"w\n" +
 	"\x13SendMessageResponse\x12(\n" +
-	"\x03ack\x18\x01 \x01(\v2\x16.coffeechat.v1.SendAckR\x03ack\"\\\n" +
+	"\x03ack\x18\x01 \x01(\v2\x16.coffeechat.v1.SendAckR\x03ack\x126\n" +
+	"\x04page\x18\x02 \x01(\v2\".coffeechat.v1.ReadJournalResponseR\x04page\"\\\n" +
 	"\x14AdvanceCursorRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x17\n" +
@@ -910,6 +957,7 @@ var file_coffeechat_v1_journal_proto_goTypes = []any{
 	(*SendMessageResponse)(nil),   // 11: coffeechat.v1.SendMessageResponse
 	(*AdvanceCursorRequest)(nil),  // 12: coffeechat.v1.AdvanceCursorRequest
 	(*AdvanceCursorResponse)(nil), // 13: coffeechat.v1.AdvanceCursorResponse
+	(*OnlineSnapshot)(nil),        // 14: coffeechat.v1.OnlineSnapshot
 }
 var file_coffeechat_v1_journal_proto_depIdxs = []int32{
 	0,  // 0: coffeechat.v1.Envelope.kind:type_name -> coffeechat.v1.EntryKind
@@ -918,21 +966,24 @@ var file_coffeechat_v1_journal_proto_depIdxs = []int32{
 	7,  // 3: coffeechat.v1.CheckJournalsRequest.progress:type_name -> coffeechat.v1.GroupProgress
 	5,  // 4: coffeechat.v1.GroupDelta.page:type_name -> coffeechat.v1.ReadJournalResponse
 	8,  // 5: coffeechat.v1.CheckJournalsResponse.deltas:type_name -> coffeechat.v1.GroupDelta
-	1,  // 6: coffeechat.v1.SendMessageRequest.envelope:type_name -> coffeechat.v1.Envelope
-	3,  // 7: coffeechat.v1.SendMessageResponse.ack:type_name -> coffeechat.v1.SendAck
-	6,  // 8: coffeechat.v1.JournalService.CheckJournals:input_type -> coffeechat.v1.CheckJournalsRequest
-	10, // 9: coffeechat.v1.JournalService.SendMessage:input_type -> coffeechat.v1.SendMessageRequest
-	4,  // 10: coffeechat.v1.JournalService.ReadJournal:input_type -> coffeechat.v1.ReadJournalRequest
-	12, // 11: coffeechat.v1.JournalService.AdvanceCursor:input_type -> coffeechat.v1.AdvanceCursorRequest
-	9,  // 12: coffeechat.v1.JournalService.CheckJournals:output_type -> coffeechat.v1.CheckJournalsResponse
-	11, // 13: coffeechat.v1.JournalService.SendMessage:output_type -> coffeechat.v1.SendMessageResponse
-	5,  // 14: coffeechat.v1.JournalService.ReadJournal:output_type -> coffeechat.v1.ReadJournalResponse
-	13, // 15: coffeechat.v1.JournalService.AdvanceCursor:output_type -> coffeechat.v1.AdvanceCursorResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	14, // 6: coffeechat.v1.CheckJournalsResponse.online:type_name -> coffeechat.v1.OnlineSnapshot
+	1,  // 7: coffeechat.v1.SendMessageRequest.envelope:type_name -> coffeechat.v1.Envelope
+	7,  // 8: coffeechat.v1.SendMessageRequest.progress:type_name -> coffeechat.v1.GroupProgress
+	3,  // 9: coffeechat.v1.SendMessageResponse.ack:type_name -> coffeechat.v1.SendAck
+	5,  // 10: coffeechat.v1.SendMessageResponse.page:type_name -> coffeechat.v1.ReadJournalResponse
+	6,  // 11: coffeechat.v1.JournalService.CheckJournals:input_type -> coffeechat.v1.CheckJournalsRequest
+	10, // 12: coffeechat.v1.JournalService.SendMessage:input_type -> coffeechat.v1.SendMessageRequest
+	4,  // 13: coffeechat.v1.JournalService.ReadJournal:input_type -> coffeechat.v1.ReadJournalRequest
+	12, // 14: coffeechat.v1.JournalService.AdvanceCursor:input_type -> coffeechat.v1.AdvanceCursorRequest
+	9,  // 15: coffeechat.v1.JournalService.CheckJournals:output_type -> coffeechat.v1.CheckJournalsResponse
+	11, // 16: coffeechat.v1.JournalService.SendMessage:output_type -> coffeechat.v1.SendMessageResponse
+	5,  // 17: coffeechat.v1.JournalService.ReadJournal:output_type -> coffeechat.v1.ReadJournalResponse
+	13, // 18: coffeechat.v1.JournalService.AdvanceCursor:output_type -> coffeechat.v1.AdvanceCursorResponse
+	15, // [15:19] is the sub-list for method output_type
+	11, // [11:15] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_coffeechat_v1_journal_proto_init() }
@@ -940,6 +991,7 @@ func file_coffeechat_v1_journal_proto_init() {
 	if File_coffeechat_v1_journal_proto != nil {
 		return
 	}
+	file_coffeechat_v1_activity_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

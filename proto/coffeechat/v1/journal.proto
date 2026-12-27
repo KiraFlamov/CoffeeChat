@@ -1,6 +1,8 @@
 syntax = "proto3";
 package coffeechat.v1;
 
+import "coffeechat/v1/activity.proto";
+
 enum EntryKind {
   ENTRY_KIND_UNSPECIFIED = 0;
   ENTRY_KIND_APPLICATION = 1;
@@ -51,6 +53,7 @@ message CheckJournalsRequest {
   repeated bytes group_ids = 1;
   // Только для групп. Порядок соответствует group_ids, пустой список сохраняет старое поведение.
   repeated GroupProgress progress = 2;
+  bytes online_group_id = 3;
 }
 
 message GroupProgress {
@@ -71,14 +74,20 @@ message CheckJournalsResponse {
   // В сумме до 12 записей на весь ответ. Остальное дочитывается через ReadJournal.
   repeated GroupDelta deltas = 2;
   bool has_group_welcomes = 3;
+  OnlineSnapshot online = 4;
 }
 
 message SendMessageRequest {
   Envelope envelope = 1;
+  bool request_push = 2;
+  // Только для группы. Запросить страницу от сохранённой позиции до новой записи.
+  GroupProgress progress = 3;
 }
 
 message SendMessageResponse {
   SendAck ack = 1;
+  // При повторе или длинном разрыве клиент дочитывает журнал обычным способом.
+  ReadJournalResponse page = 2;
 }
 
 message AdvanceCursorRequest {

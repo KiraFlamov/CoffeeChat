@@ -247,6 +247,73 @@ it('создаёт группу после сверки журнала, прин
     syncRoom(saved, recipientRoom, { admin, fp }, transport, options, persist, undefined, snapshot),
   ).rejects.toThrow();
   expect(work(recipientRoom).feed.posts).toHaveLength(1);
+
+  // The same persisted frame must survive a retry against a legacy server.
+  for (const mode of ['inline', 'legacy', 'mismatch', 'wrong-frame', 'storage']) {
+    const identity = structuredClone(durable);
+    const room = current(identity, group);
+    work(room).blocked = [];
+    const page = { entries: [{ seq: 2n, envelope }] };
+    const readJournal = vi.fn(() => page);
+    let retry = false;
+    const rpc = createRouterTransport((router) => {
+      router.service(JournalService, {
+        checkJournals: () => ({
+          lastSeqs: [1n],
+          deltas: [{ epoch: 1n, ownerDevice: owner.id, page: {} }],
+        }),
+        sendMessage: ({ progress }) => {
+          if (!progress) throw Error('missing progress');
+          expect(progress.afterSeq).toBe(1n);
+          expect(hex(progress.joinId)).toBe(room.joinId);
+          return {
+            ack: {
+              groupId: envelope.groupId,
+              messageId: envelope.messageId,
+              seq: mode === 'mismatch' ? 3n : 2n,
+            },
+            ...(mode === 'legacy' || retry
+              ? {}
+              : {
+                  page:
+                    mode === 'wrong-frame'
+                      ? {
+                          entries: [
+                            { seq: 2n, envelope: { ...envelope, mlsMessage: new Uint8Array() } },
+                          ],
+                        }
+                      : page,
+                }),
+          };
+        },
+        readJournal,
+      });
+    });
+    const delta = (await pollRooms([room], rpc, options))?.get(group);
+    const write = vi.fn(async () => {
+      if (mode === 'storage' && !retry) throw Error('storage');
+    });
+    const result = syncRoom(identity, room, { admin, fp }, rpc, options, write, undefined, delta);
+    if (mode === 'storage') {
+      await expect(result).rejects.toThrow('storage');
+      retry = true;
+      const restored = structuredClone(durable);
+      const previous = current(restored, group);
+      work(previous).blocked = [];
+      expect(work(previous).queue[0]?.frame).toBe(draft.frame);
+      await syncRoom(restored, previous, { admin, fp }, rpc, options, write, undefined, delta);
+      expect(readJournal).toHaveBeenCalledOnce();
+      expect(work(previous).queue).toEqual([]);
+      expect(work(previous).feed.posts.map((p) => p.text)).toEqual(['one poll']);
+      continue;
+    }
+    await result;
+    expect(readJournal).toHaveBeenCalledTimes(mode === 'inline' ? 0 : 1);
+    expect(write).toHaveBeenCalledOnce();
+    expect(room.cursor).toBe('2');
+    expect(work(room).queue).toEqual([]);
+    expect(work(room).feed.posts.map((p) => p.text)).toEqual(['one poll']);
+  }
 });
 
 it('принимает Add со своим join_id и начинает чтение с номера вступления', async () => {

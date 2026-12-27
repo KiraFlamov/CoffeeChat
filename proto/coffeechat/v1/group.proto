@@ -128,6 +128,9 @@ message ChatEvent {
 message ChatText {
   string text = 1; // 1–4096 байт UTF-8 после проверки непустоты.
   bytes reply_to = 2; // ID исходного сообщения либо пусто.
+  optional string display_name = 3;
+  optional int64 composed_unix_ms = 4; // Время постановки в очередь по часам отправителя. Не определяет порядок.
+  optional uint32 avatar_id = 5; // Номер встроенного аватара. Ноль возвращает стандартный.
 }
 message ChatEdit {
   bytes target = 1; // ID исходного текста в этом чате.

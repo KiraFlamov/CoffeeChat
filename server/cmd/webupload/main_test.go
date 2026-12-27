@@ -37,9 +37,9 @@ func TestPlan(t *testing.T) {
 		{key: "assets/index-abc.js", contentType: "text/javascript; charset=utf-8", cacheControl: cacheImmutable},
 		{key: "assets/worker-abc.js", contentType: "text/javascript; charset=utf-8", cacheControl: cacheImmutable},
 		{key: "icons/app.png", contentType: "image/png", cacheControl: cacheRevalidate},
-		{key: "sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: cacheRevalidate},
-		// Страница — последней.
+		// Страница — после своих скриптов, Service Worker — после страницы, которую он сохраняет.
 		{key: "index.html", contentType: "text/html; charset=utf-8", cacheControl: cacheRevalidate},
+		{key: "sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: cacheRevalidate},
 	}
 	if len(uploads) != len(want) {
 		t.Fatalf("файлов %d, ожидалось %d: %+v", len(uploads), len(want), uploads)

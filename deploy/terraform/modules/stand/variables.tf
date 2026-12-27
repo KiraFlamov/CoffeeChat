@@ -1,3 +1,16 @@
+variable "activity" {
+  description = "Independent activity flags and an optional reference to a Lockbox version containing the vapid key."
+  type = object({
+    online = bool
+    typing = bool
+    push = optional(object({
+      id         = string
+      version_id = string
+    }))
+  })
+  default = { online = false, typing = false }
+}
+
 variable "folder_name" {
   description = "Имя каталога Yandex Cloud, в котором должен жить стенд. Защита от запуска не в том каталоге."
   type        = string

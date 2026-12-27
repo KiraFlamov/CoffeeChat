@@ -113,6 +113,7 @@ type ServerFrame struct {
 	//	*ServerFrame_Echo
 	//	*ServerFrame_Authenticated
 	//	*ServerFrame_JournalChanged
+	//	*ServerFrame_TypingHint
 	//	*ServerFrame_Error
 	Payload       isServerFrame_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
@@ -183,6 +184,15 @@ func (x *ServerFrame) GetJournalChanged() *JournalChanged {
 	return nil
 }
 
+func (x *ServerFrame) GetTypingHint() *TypingHint {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerFrame_TypingHint); ok {
+			return x.TypingHint
+		}
+	}
+	return nil
+}
+
 func (x *ServerFrame) GetError() *Error {
 	if x != nil {
 		if x, ok := x.Payload.(*ServerFrame_Error); ok {
@@ -208,6 +218,10 @@ type ServerFrame_JournalChanged struct {
 	JournalChanged *JournalChanged `protobuf:"bytes,3,opt,name=journal_changed,json=journalChanged,proto3,oneof"`
 }
 
+type ServerFrame_TypingHint struct {
+	TypingHint *TypingHint `protobuf:"bytes,4,opt,name=typing_hint,json=typingHint,proto3,oneof"`
+}
+
 type ServerFrame_Error struct {
 	Error *Error `protobuf:"bytes,15,opt,name=error,proto3,oneof"`
 }
@@ -218,12 +232,15 @@ func (*ServerFrame_Authenticated) isServerFrame_Payload() {}
 
 func (*ServerFrame_JournalChanged) isServerFrame_Payload() {}
 
+func (*ServerFrame_TypingHint) isServerFrame_Payload() {}
+
 func (*ServerFrame_Error) isServerFrame_Payload() {}
 
 // Первый двоичный кадр на /ws/chat.
 type Authenticate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ticket        []byte                 `protobuf:"bytes,1,opt,name=ticket,proto3" json:"ticket,omitempty"` // Одноразовый билет из IssueWebSocketTicket, 32 байта.
+	AcceptsTyping bool                   `protobuf:"varint,2,opt,name=accepts_typing,json=acceptsTyping,proto3" json:"accepts_typing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -263,6 +280,13 @@ func (x *Authenticate) GetTicket() []byte {
 		return x.Ticket
 	}
 	return nil
+}
+
+func (x *Authenticate) GetAcceptsTyping() bool {
+	if x != nil {
+		return x.AcceptsTyping
+	}
+	return false
 }
 
 // Подтверждение привязки соединения к HTTP-сессии устройства.
@@ -462,19 +486,22 @@ var File_coffeechat_v1_ws_proto protoreflect.FileDescriptor
 
 const file_coffeechat_v1_ws_proto_rawDesc = "" +
 	"\n" +
-	"\x16coffeechat/v1/ws.proto\x12\rcoffeechat.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x01\n" +
+	"\x16coffeechat/v1/ws.proto\x12\rcoffeechat.v1\x1a\x1ccoffeechat/v1/activity.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x01\n" +
 	"\vClientFrame\x12)\n" +
 	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12A\n" +
 	"\fauthenticate\x18\x02 \x01(\v2\x1b.coffeechat.v1.AuthenticateH\x00R\fauthenticateB\t\n" +
-	"\apayload\"\x81\x02\n" +
+	"\apayload\"\xbf\x02\n" +
 	"\vServerFrame\x12)\n" +
 	"\x04echo\x18\x01 \x01(\v2\x13.coffeechat.v1.EchoH\x00R\x04echo\x12D\n" +
 	"\rauthenticated\x18\x02 \x01(\v2\x1c.coffeechat.v1.AuthenticatedH\x00R\rauthenticated\x12H\n" +
-	"\x0fjournal_changed\x18\x03 \x01(\v2\x1d.coffeechat.v1.JournalChangedH\x00R\x0ejournalChanged\x12,\n" +
+	"\x0fjournal_changed\x18\x03 \x01(\v2\x1d.coffeechat.v1.JournalChangedH\x00R\x0ejournalChanged\x12<\n" +
+	"\vtyping_hint\x18\x04 \x01(\v2\x19.coffeechat.v1.TypingHintH\x00R\n" +
+	"typingHint\x12,\n" +
 	"\x05error\x18\x0f \x01(\v2\x14.coffeechat.v1.ErrorH\x00R\x05errorB\t\n" +
-	"\apayload\"&\n" +
+	"\apayload\"M\n" +
 	"\fAuthenticate\x12\x16\n" +
-	"\x06ticket\x18\x01 \x01(\fR\x06ticket\"J\n" +
+	"\x06ticket\x18\x01 \x01(\fR\x06ticket\x12%\n" +
+	"\x0eaccepts_typing\x18\x02 \x01(\bR\racceptsTyping\"J\n" +
 	"\rAuthenticated\x129\n" +
 	"\n" +
 	"expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\">\n" +
@@ -509,7 +536,8 @@ var file_coffeechat_v1_ws_proto_goTypes = []any{
 	(*Echo)(nil),                  // 4: coffeechat.v1.Echo
 	(*Error)(nil),                 // 5: coffeechat.v1.Error
 	(*JournalChanged)(nil),        // 6: coffeechat.v1.JournalChanged
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*TypingHint)(nil),            // 7: coffeechat.v1.TypingHint
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_coffeechat_v1_ws_proto_depIdxs = []int32{
 	4, // 0: coffeechat.v1.ClientFrame.echo:type_name -> coffeechat.v1.Echo
@@ -517,13 +545,14 @@ var file_coffeechat_v1_ws_proto_depIdxs = []int32{
 	4, // 2: coffeechat.v1.ServerFrame.echo:type_name -> coffeechat.v1.Echo
 	3, // 3: coffeechat.v1.ServerFrame.authenticated:type_name -> coffeechat.v1.Authenticated
 	6, // 4: coffeechat.v1.ServerFrame.journal_changed:type_name -> coffeechat.v1.JournalChanged
-	5, // 5: coffeechat.v1.ServerFrame.error:type_name -> coffeechat.v1.Error
-	7, // 6: coffeechat.v1.Authenticated.expires_at:type_name -> google.protobuf.Timestamp
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	7, // 5: coffeechat.v1.ServerFrame.typing_hint:type_name -> coffeechat.v1.TypingHint
+	5, // 6: coffeechat.v1.ServerFrame.error:type_name -> coffeechat.v1.Error
+	8, // 7: coffeechat.v1.Authenticated.expires_at:type_name -> google.protobuf.Timestamp
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_coffeechat_v1_ws_proto_init() }
@@ -531,6 +560,7 @@ func file_coffeechat_v1_ws_proto_init() {
 	if File_coffeechat_v1_ws_proto != nil {
 		return
 	}
+	file_coffeechat_v1_activity_proto_init()
 	file_coffeechat_v1_ws_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientFrame_Echo)(nil),
 		(*ClientFrame_Authenticate)(nil),
@@ -539,6 +569,7 @@ func file_coffeechat_v1_ws_proto_init() {
 		(*ServerFrame_Echo)(nil),
 		(*ServerFrame_Authenticated)(nil),
 		(*ServerFrame_JournalChanged)(nil),
+		(*ServerFrame_TypingHint)(nil),
 		(*ServerFrame_Error)(nil),
 	}
 	type x struct{}

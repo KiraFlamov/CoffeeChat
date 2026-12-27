@@ -101,7 +101,8 @@ func run(ctx context.Context, dir, bucket string, exec func(ctx context.Context,
 }
 
 // plan обходит каталог сборки и решает, как выгружать каждый файл.
-// Страница (index.html) идёт последней: к этому моменту её скрипты уже в бакете.
+// Страница (index.html) идёт после своих скриптов, Service Worker — после страницы:
+// иначе новый воркер мог бы сохранить для офлайна старую страницу.
 func plan(dir string) ([]upload, error) {
 	var uploads []upload
 	err := filepath.WalkDir(dir, func(file string, entry fs.DirEntry, err error) error {
@@ -134,13 +135,23 @@ func plan(dir string) ([]upload, error) {
 		return nil, errors.New("каталог сборки пуст")
 	}
 	sort.SliceStable(uploads, func(i, j int) bool {
-		iPage, jPage := path.Base(uploads[i].key) == "index.html", path.Base(uploads[j].key) == "index.html"
-		if iPage != jPage {
-			return jPage
+		if a, b := uploadOrder(uploads[i].key), uploadOrder(uploads[j].key); a != b {
+			return a < b
 		}
 		return uploads[i].key < uploads[j].key
 	})
 	return uploads, nil
+}
+
+func uploadOrder(key string) int {
+	switch path.Base(key) {
+	case "sw.js":
+		return 2
+	case "index.html":
+		return 1
+	default:
+		return 0
+	}
 }
 
 // runYC запускает yc. Аргументы собираются из имён файлов сборки и имени бакета,

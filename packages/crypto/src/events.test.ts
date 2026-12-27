@@ -5,6 +5,7 @@ import {
   serialize,
   parse,
   markVisible,
+  markLocalRead,
   receipts,
   receiptDeadline,
   boundary,
@@ -32,6 +33,16 @@ function model() {
   add({ kind: 'text', text: 'coffee' }, 1);
   return { feed, add };
 }
+it('показывает время отправителя, а локальное чтение не формирует квитанцию', () => {
+  const { feed, add } = model();
+  expect(feed.posts[0]?.composedAt).toBeUndefined();
+  add({ kind: 'text', text: 'second', composedAt: 1700000000000 }, 2);
+  expect(feed.posts[1]).toMatchObject({ composedAt: 1700000000000, unread: true });
+  expect(markLocalRead(feed, [other])).toBe(true);
+  expect(markLocalRead(feed, [other])).toBe(false);
+  expect(feed.posts[0]?.unread).toBe(true);
+  expect(feed.seen).toBeUndefined();
+});
 it.each([
   [2, 5000],
   [4, 5000],
@@ -120,4 +131,46 @@ it('не раскрывает пропуски чтения, не отвечае
   boundary(feed, '5');
   add({ kind: 'receipt', through: '2', from: '1', to: '2' }, 6, b);
   expect(feed.posts[0]?.read).toEqual([]);
+});
+
+it('хранит аватар по порядку журнала независимо от имени и версии клиента', () => {
+  const { feed, add } = model();
+  add({ kind: 'text', text: 'hello', avatarId: 5 }, 4);
+  add({ kind: 'text', text: 'old', avatarId: 2 }, 3);
+  add({ kind: 'text', text: 'legacy', displayName: 'Coffee' }, 5);
+  expect(feed.avatars?.[a]?.id).toBe(5);
+  add({ kind: 'text', text: 'reset', avatarId: 0 }, 6);
+  expect(feed.avatars?.[a]?.id).toBe(0);
+  expect(feed.names?.[a]?.name).toBe('Coffee');
+});
+it('имя меняется только с более новым текстом, неизвестное поле и сброс различаются', () => {
+  const { feed, add } = model();
+  add({ kind: 'text', text: 'one', displayName: '  Cafe\u0301  ' }, 4);
+  add({ kind: 'text', text: 'old', displayName: 'Old' }, 2);
+  add({ kind: 'text', text: 'old client' }, 5);
+  expect(feed.names?.[a]).toEqual({ seq: '4', name: 'Café' });
+  add({ kind: 'text', text: 'reset', displayName: '' }, 6);
+  expect(feed.names?.[a]?.name).toBe('');
+});
+it.each(['a\n', '\u202etest', '\ud800', '☕'.repeat(33)])(
+  'ошибка имени не скрывает текст',
+  (displayName) => {
+    const { feed, add } = model();
+    add({ kind: 'text', text: 'ok', displayName }, 2);
+    expect(feed.names).toBeUndefined();
+    expect(feed.posts.at(-1)?.text).toBe('ok');
+  },
+);
+
+it('сохраняет ответ на 4096 байт с именем на 128 байт и отклоняет лишний байт текста', () => {
+  const reply = {
+    kind: 'text' as const,
+    text: 'Я'.repeat(2048),
+    reply: key,
+    displayName: '🌱'.repeat(32),
+    avatarId: 8,
+    composedAt: 1700000000000,
+  };
+  expect(parse(serialize(reply))).toEqual(reply);
+  expect(() => serialize({ ...reply, text: reply.text + 'x' })).toThrow('text');
 });

@@ -180,6 +180,13 @@
 .entry a:hover {
   text-decoration: underline;
 }
+.entry .update {
+  text-align: center;
+  margin: 0 0 12px;
+}
+.entry .update .textButton {
+  padding: 6px 8px;
+}
 .entry form [role='alert'] {
   color: #a12716;
   margin: 14px 0 0;

@@ -66,3 +66,24 @@ it('sends on Enter, preserves Shift+Enter and IME, and returns focus to the draf
   expect(send).toHaveBeenCalledExactlyOnceWith('g', 'Кофе?');
   expect((input as HTMLTextAreaElement).value).toBe('');
 });
+it('restores a legacy draft after returning and keeps it when local saving fails', async () => {
+  const drafts = new Map();
+  const props = {
+    thread: { group: 'g', peer: 'p', lines: [] },
+    lang: 'en' as const,
+    back: vi.fn(),
+    send: vi.fn().mockRejectedValue(new Error('storage')),
+    notice: '',
+    retry: vi.fn(),
+    drafts,
+  };
+  const first = render(<Conversation {...props} />);
+  fireEvent.change(first.getByRole('textbox'), { target: { value: 'Local draft' } });
+  first.unmount();
+  const second = render(<Conversation {...props} />);
+  expect(second.getByDisplayValue('Local draft')).toBeDefined();
+  fireEvent.click(second.getByText('Send'));
+  await second.findByRole('alert');
+  expect(second.getByDisplayValue('Local draft')).toBeDefined();
+  expect(drafts.get('g').text).toBe('Local draft');
+});

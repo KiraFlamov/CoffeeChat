@@ -119,6 +119,58 @@ paths:
         type: serverless_containers
         container_id: ${container_id}
         service_account_id: ${gateway_sa_id}
+  /chat.webmanifest:
+    get:
+      operationId: getChat0
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headChat0
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /chat-180.png:
+    get:
+      operationId: getChat1
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headChat1
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /chat-192.png:
+    get:
+      operationId: getChat2
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headChat2
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+  /chat-512.png:
+    get:
+      operationId: getChat3
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+    head:
+      operationId: headChat3
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
   /assets/{file}:
     parameters:
       - name: file
@@ -218,6 +270,20 @@ paths:
           type: string
     post:
       operationId: journalService
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: ${container_id}
+        service_account_id: ${gateway_sa_id}
+
+  /coffeechat.v1.ActivityService/{method}:
+    parameters:
+      - in: path
+        name: method
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: activityService
       x-yc-apigateway-integration:
         type: serverless_containers
         container_id: ${container_id}

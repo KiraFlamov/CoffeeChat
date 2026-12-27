@@ -128,6 +128,17 @@ resource "yandex_serverless_container" "server" {
   concurrency        = var.container_concurrency
   service_account_id = yandex_iam_service_account.app.id
 
+  # Grant the runtime account access to this specific secret before rollout.
+  dynamic "secrets" {
+    for_each = var.activity.push[*]
+    content {
+      id                   = secrets.value.id
+      version_id           = secrets.value.version_id
+      key                  = "vapid"
+      environment_variable = "COFFEECHAT_VAPID_PRIVATE"
+    }
+  }
+
   runtime {
     type = "http"
   }
@@ -141,7 +152,12 @@ resource "yandex_serverless_container" "server" {
       }, var.admin_public_key == "" ? {} : {
       COFFEECHAT_ADMIN_PUBLIC_KEY = var.admin_public_key
       COFFEECHAT_WEB_ORIGIN       = local.web_origin
-    })
+      }, var.activity.online ? { COFFEECHAT_ONLINE = "1" } : {},
+      var.activity.typing ? { COFFEECHAT_TYPING = "1" } : {},
+      var.activity.push != null ? {
+        COFFEECHAT_PUSH          = "1"
+        COFFEECHAT_VAPID_CONTACT = local.web_origin
+    } : {})
   }
 
   # Права должны быть выданы до первого запуска контейнера.

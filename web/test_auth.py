@@ -69,7 +69,7 @@ def messages(alice, bob, tab):
     assert len(retries) == 2 and retries[0] == retries[1]
     print("OK identical retry after request lost before write")
     bob.set_offline(True)
-    tab.get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
+    tab.locator(".conversation").get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
     for text in texts[2:]:
         send(tab, text)
     assert tab.get_by_test_id("queued").count() == 2
@@ -78,20 +78,18 @@ def messages(alice, bob, tab):
     tab = bob.new_page()
     tab.goto(ORIGIN)
     tab.locator("form input").fill(PIN)
-    tab.get_by_text("Войти", exact=True).click()
     tab.get_by_test_id("open-chat").click()
     history(tab, texts)
     history(alice, texts)
     alice.reload()
     alice.locator("form input").fill(PIN)
-    alice.get_by_text("Войти", exact=True).click()
     alice.get_by_test_id("open-chat").click()
     history(alice, texts)
     print("OK bilateral messages, durable offline queue and ordered history")
 
     # Pin a stale frame on disk while the other profile crosses the epoch boundary.
     bob.set_offline(True)
-    tab.get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
+    tab.locator(".conversation").get_by_text("Нет сети.", exact=False).wait_for(timeout=10000)
     send(tab, "offline at rotation")
     tab.get_by_test_id("queued").wait_for()
     tab.close()
@@ -110,7 +108,6 @@ def messages(alice, bob, tab):
     tab = bob.new_page()
     tab.goto(ORIGIN)
     tab.locator("form input").fill(PIN)
-    tab.get_by_text("Войти", exact=True).click()
     tab.get_by_test_id("open-chat").click()
     texts.append("offline at rotation")
     history(tab, texts)
@@ -142,7 +139,7 @@ def new_contact(browser, admin, folder, env):
     assert bob.request.post(API + "/coffeechat.v1.AuthService/ApproveEnrollment",
                             headers={"Origin": ORIGIN, "Connect-Protocol-Version": "1"},
                             data=json.loads(signature)).ok
-    tab.get_by_test_id("ready").wait_for()
+    tab.get_by_test_id("ready").wait_for(state="attached")
     recipient = tab.get_by_test_id("device").inner_text()
     tab.close()
     assert not bob.pages
@@ -150,12 +147,20 @@ def new_contact(browser, admin, folder, env):
 
 
 def direct_chat(browser, alice, admin, folder, env):
-    alice.get_by_test_id("ready").wait_for()
+    alice.get_by_test_id("ready").wait_for(state="attached")
     bob, recipient = new_contact(browser, admin, folder, env)
     alice.bring_to_front()
+    alice.get_by_role("button", name="Новый чат", exact=True).first.click()
     alice.get_by_label("ID устройства собеседника").fill(recipient)
     alice.get_by_text("Создать чат", exact=True).click()
-    group = alice.get_by_test_id("group").inner_text()
+    def read_group(page):
+        page.get_by_test_id("open-chat").click()
+        page.locator(".membership summary").click()
+        group = page.get_by_test_id("group").inner_text()
+        page.locator(".back").click()
+        return group
+
+    group = read_group(alice)
     print("OK chat created with recipient offline")
     path = "**/coffeechat.v1.DirectoryService/AckWelcome"
     acks = []
@@ -171,10 +176,10 @@ def direct_chat(browser, alice, admin, folder, env):
     tab.goto(ORIGIN)
     for attempt in range(3):
         tab.locator("form input").fill(PIN)
-        tab.get_by_text("Войти", exact=True).click()
         tab.get_by_test_id("ready").wait_for(state="attached")
         assert len(acks) == [1, 2, 2][attempt]
-        assert tab.get_by_test_id("group").all_inner_texts() == [group]
+        assert tab.get_by_test_id("open-chat").count() == 1
+        assert read_group(tab) == group
         assert tab.get_by_role("alert").count() == int(attempt == 0)
         if not attempt:
             bob.unroute(path, interrupt)
@@ -184,11 +189,12 @@ def direct_chat(browser, alice, admin, folder, env):
     messages(alice, bob, tab)
     bob.close()
     alice.bring_to_front()
-    alice.get_by_text("← Все чаты", exact=True).click()
+    alice.locator(".back").click()
     for i in (1, 2):
         context, peer = new_contact(browser, admin, folder, env)
         context.close()
         alice.bring_to_front()
+        alice.locator(".add").click()
         alice.get_by_label("ID устройства собеседника").fill(peer)
         alice.get_by_text("Создать чат", exact=True).click()
         alice.get_by_test_id("open-chat").nth(i).wait_for()
@@ -201,7 +207,7 @@ def direct_chat(browser, alice, admin, folder, env):
     alice.context.on("request", observe)
     with alice.context.expect_event("response", lambda r: r.url.endswith("/CheckJournals")
                                and r.request.method == "POST") as check:
-        alice.get_by_text("Обновить", exact=True).click()
+        alice.get_by_label("Обновить", exact=True).click()
     assert check.value.ok
     alice.get_by_test_id("open-chat").first.click()
     alice.locator("textarea").fill("Три чата")
@@ -286,13 +292,11 @@ def exercise(browser, admin, folder, env):
     page.get_by_text("С возвращением").wait_for()
     for _ in range(5):
         fields.first.fill("000000")
-        page.get_by_text("Войти", exact=True).click()
         page.get_by_role("alert").wait_for()
     page.get_by_text("Повторите через", exact=False).wait_for()
     page.reload()
     page.get_by_text("Повторите через", exact=False).wait_for()
     fields.first.fill(PIN)
-    page.get_by_text("Войти", exact=True).click()
     page.get_by_text("Ждём одобрения").wait_for()
     print("OK persistent PIN delay, restored enrollment")
     approval = sp.check_output([admin, "sign-device", request, folder/"seed"], env=env)
@@ -301,7 +305,7 @@ def exercise(browser, admin, folder, env):
         headers={"Origin": ORIGIN, "Connect-Protocol-Version": "1"},
         data=json.loads(approval))
     assert response.ok, response.status
-    page.get_by_text("Вы на связи").wait_for()
+    page.get_by_role("navigation", name="Чаты").wait_for()
     print("OK approval, session, authenticated WebSocket")
     assert page.evaluate("""async () => {
         const [info] = await indexedDB.databases();
@@ -330,16 +334,15 @@ def exercise(browser, admin, folder, env):
     }""")
     page.get_by_text("С возвращением").wait_for()
     fields.first.fill(PIN)
-    page.get_by_text("Войти", exact=True).click()
-    page.get_by_text("Вы на связи").wait_for()
+    page.get_by_role("navigation", name="Чаты").wait_for()
     print("OK lock, PIN login without invitation")
     direct_chat(browser, page, admin, folder, env)
     other = context.new_page()
     other.goto(ORIGIN)
     other.locator("form input").fill(PIN)
-    other.get_by_text("Войти", exact=True).click()
-    other.get_by_text("Вы на связи").wait_for()
-    page.get_by_text("Заблокировать").click()
+    other.get_by_role("navigation", name="Чаты").wait_for()
+    page.locator(".conversation .gear").click()
+    page.locator(".drawer .lockChat").click()
     page.get_by_text("С возвращением").wait_for()
     other.get_by_text("С возвращением").wait_for(timeout=6000)
     other.close()
@@ -347,7 +350,8 @@ def exercise(browser, admin, folder, env):
     page.get_by_text("EN", exact=True).click()
     page.get_by_text("Welcome back").wait_for()
     page.get_by_text("RU", exact=True).click()
-    page.get_by_text("Диагностика").click()
+    assert not page.get_by_text("Диагностика").count()
+    page.goto(ORIGIN + "/?status")
     page.get_by_text("Состояние системы").wait_for()
     page.wait_for_function("async () => !!(await navigator.serviceWorker.getRegistration())?.active")
     print("OK diagnostic service worker registered")

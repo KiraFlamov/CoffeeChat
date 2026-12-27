@@ -55,8 +55,29 @@ variable "budget_id" {
   default = "dn2egu997m9m9hhq6egq" # бюджет 100 ₽ в месяц, пороги 50/80/100 %
 }
 
+variable "activity" {
+  description = "Independent activity flags and an optional reference to a Lockbox version containing the vapid key."
+  type = object({
+    online = bool
+    typing = bool
+    push = optional(object({
+      id         = string
+      version_id = string
+    }))
+  })
+  default = {
+    online = true
+    typing = true
+    push = {
+      id         = "e6qbshjrfml22fbgh2m2"
+      version_id = "e6q0r8bvl7og8sf25ka8"
+    }
+  }
+}
+
 module "stand" {
-  source = "../../modules/stand"
+  activity = var.activity
+  source   = "../../modules/stand"
 
   folder_name         = "prod"
   frontend_gateway    = var.frontend_gateway

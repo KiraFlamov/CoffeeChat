@@ -7,10 +7,10 @@
   --bg: #f8f4ec;
   --soft: #f7e6d7;
   color: var(--ink);
-  background: var(--bg);
+  background: var(--panel);
   min-height: 100svh;
   font:
-    15px/1.5 system-ui,
+    15px/1.5 'Segoe UI',
     sans-serif;
 }
 .adm button,
@@ -64,7 +64,7 @@
   letter-spacing: -0.03em;
 }
 .adm h1 {
-  font-size: clamp(25px, 4vw, 36px);
+  font-size: 26px;
 }
 .adm h2 {
   font-size: 21px;
@@ -169,7 +169,7 @@
 }
 .board {
   display: grid;
-  grid-template-columns: 235px minmax(0, 1fr);
+  grid-template-columns: clamp(240px, 29%, 336px) minmax(0, 1fr);
 }
 .adm aside {
   background: var(--panel);
@@ -177,7 +177,8 @@
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 20px;
+  overflow: auto;
   position: sticky;
   top: 0;
   height: 100svh;
@@ -213,7 +214,7 @@
 .adm main {
   width: 100%;
   min-width: 0;
-  max-width: 1120px;
+  max-width: 760px;
   padding: 40px 5%;
   margin: auto auto 0;
   align-self: start;
@@ -221,7 +222,6 @@
 }
 .adm header,
 .adm article,
-.adm .feature,
 .adm .ticket,
 .adm .actions {
   display: flex;
@@ -229,12 +229,7 @@
   justify-content: space-between;
   gap: 14px;
 }
-.adm header small {
-  font-weight: 700;
-  font-size: 11px;
-  color: var(--accent);
-  letter-spacing: 0.15em;
-}
+
 .adm .actions {
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -257,27 +252,11 @@
 }
 .adm strong {
   display: block;
-  font-size: 32px;
+  font-size: 25px;
   color: var(--ink);
   font-weight: 650;
 }
-.adm .feature {
-  background: #462b24;
-  color: #fff7e9;
-  padding: 22px 5%;
-  border-radius: 20px;
-}
-.adm .feature svg {
-  width: 32%;
-  max-width: 205px;
-}
-.adm .feature h2 {
-  font-size: 25px;
-  margin: 0;
-}
-.adm .feature p {
-  color: #efd3b9;
-}
+
 .adm .ticket {
   margin-top: 18px;
 }
@@ -345,9 +324,7 @@
   .adm .metrics button {
     padding: 12px;
   }
-  .adm .feature svg {
-    display: none;
-  }
+
   .adm article,
   .adm .ticket {
     align-items: stretch;
@@ -370,21 +347,120 @@
     display: none;
   }
 }
-@media (prefers-color-scheme: dark) {
-  .adm {
-    --ink: #f9eee4;
-    --muted: #cbb6a5;
-    --line: #513e36;
-    --accent: #bd5838;
-    --panel: #2b211e;
-    --bg: #201918;
-    --soft: #4b3027;
-    color-scheme: dark;
+
+.adm[data-theme='espresso'],
+.adm[data-theme='filter'] {
+  --ink: #fff5e9;
+  --muted: #d0c0b3;
+  --line: #4a4340;
+  --accent: #f4bd79;
+  --panel: #252222;
+  --bg: #191818;
+  --soft: #403329;
+  color-scheme: dark;
+}
+.adm[data-theme='filter'] {
+  --ink: #f3f2ff;
+  --muted: #c3bfd5;
+  --line: #3f3d54;
+  --accent: #b4aaff;
+  --panel: #1d1e26;
+  --bg: #161720;
+  --soft: #343049;
+}
+.adm:not([data-theme='latte']) button.solid {
+  color: #191818;
+}
+.adm:not([data-theme='latte']) button.warn {
+  color: #ffb28e;
+}
+.adm[data-theme] :focus-visible {
+  outline-color: var(--accent);
+}
+.adm :is(main, aside, nav, header, article, section, .actions, .metrics) > * {
+  min-width: 0;
+}
+.adm :is(h1, h2, h3, button, summary, code) {
+  overflow-wrap: anywhere;
+}
+.adm summary {
+  padding-block: 12px;
+}
+.adm dialog {
+  max-height: 90dvh;
+  overflow: auto;
+}
+.adm .actions button {
+  white-space: normal;
+}
+.adm.board main {
+  padding-bottom: max(32px, env(safe-area-inset-bottom));
+}
+.adm.board aside {
+  padding-top: max(16px, env(safe-area-inset-top));
+}
+@media (max-width: 940px) {
+  .adm.board aside {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .adm button.warn,
-  .adm nav button[aria-current],
-  .adm header small,
-  .admin-brand small {
-    color: #ffb28e;
+  .adm nav {
+    padding: 6px;
+    scroll-padding: 6px;
   }
+  .adm nav button {
+    overflow-wrap: normal;
+    min-width: max-content;
+  }
+}
+@media (max-width: 370px) {
+  .adm .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm dialog {
+    padding: 14px;
+  }
+}
+
+.adm .coffee,
+.admin-brand,
+.adm .metrics strong {
+  color: var(--accent);
+}
+.adm .coffee {
+  --paper: var(--bg);
+}
+.adm :is(aside, aside button, article, section:not(.gate section), .metrics button) {
+  background: var(--bg);
+}
+.adm nav button {
+  color: var(--ink);
+  font-weight: 400;
+}
+.adm nav button[aria-current] {
+  font-weight: 600;
+}
+.adm .metrics button {
+  padding: 12px;
+  border: 0;
+  font-size: 13px;
+}
+.adm .metrics {
+  gap: 8px;
+  margin: 14px 0;
+}
+.adm header button,
+.adm .inviteAction {
+  background: var(--soft);
+  color: var(--accent);
+  border: 0;
+}
+.adm h2 {
+  font-size: 18px;
+}
+.adm article code {
+  padding: 0;
+}
+.adm .actions {
+  flex-shrink: 0;
+  max-width: 100%;
 }
